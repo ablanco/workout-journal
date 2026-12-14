@@ -11,7 +11,6 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -465,29 +464,153 @@ class DailyReminderTest {
         assertEquals(SkipReason.PlanComplete, decision.reason)
         assertTrue(notifier.shown.isEmpty())
         assertEquals(1, notifier.cancelCalls)
-        assertEquals(instant(weekOneFriday.plusDays(1), 8, 0, 0, madrid), scheduler.scheduledTriggers.single())
+        val expectedNext = instant(weekOneFriday.plusDays(1), 8, 0, 0, madrid)
+        assertEquals(expectedNext, scheduler.scheduledTriggers.single())
+        assertEquals(expectedNext.toEpochMilli(), store.lastScheduledTriggerMillis())
         assertNull(store.lastNotifiedDate())
-
-        assertTrue(coordinator.dismissIfPlanComplete())
-        assertEquals(2, notifier.cancelCalls)
     }
 
     @Test
-    fun dismissIfPlanCompleteLeavesNotificationWhenRoutinesRemainPending() = runBlocking {
-        val dao = FakeSessionDao(listOf(completedSession(fullBody, weekOneMonday, id = 1)))
+    fun coordinatorPreservesAlarmChainWhenLoadSessionsThrows() = runBlocking {
+        val store = FakeReminderStateStore()
+        val scheduler = FakeReminderAlarmScheduler()
         val notifier = FakeReminderNotifier()
         val coordinator = DailyReminderCoordinator(
-            loadSessions = dao::sessions,
-            store = FakeReminderStateStore(),
-            scheduler = FakeReminderAlarmScheduler(),
+            loadSessions = { throw IllegalStateException("database busy") },
+            store = store,
+            scheduler = scheduler,
             notifier = notifier,
             canNotify = { true },
-            now = { instant(weekOneWednesday, 18, 0, 0, madrid) },
+            now = { instant(weekOneWednesday, 8, 0, 0, madrid) },
             zone = { madrid },
         )
 
-        assertFalse(coordinator.dismissIfPlanComplete())
-        assertEquals(0, notifier.cancelCalls)
+        var thrown: IllegalStateException? = null
+        try {
+            coordinator.handleTrigger()
+        } catch (failure: IllegalStateException) {
+            thrown = failure
+        }
+
+        assertEquals("database busy", thrown?.message)
+        assertTrue(notifier.shown.isEmpty())
+        assertNull(store.lastNotifiedDate())
+        val expectedTomorrow = instant(weekOneWednesday.plusDays(1), 8, 0, 0, madrid)
+        assertEquals(expectedTomorrow, scheduler.scheduledTriggers.single())
+        assertEquals(expectedTomorrow.toEpochMilli(), store.lastScheduledTriggerMillis())
+    }
+
+    @Test
+    fun coordinatorPreservesAlarmChainWhenNotifierThrows() = runBlocking {
+        val store = FakeReminderStateStore()
+        val scheduler = FakeReminderAlarmScheduler()
+        val notifier = FakeReminderNotifier(throwOnShow = IllegalStateException("notification binder failed"))
+        val coordinator = DailyReminderCoordinator(
+            loadSessions = { emptyList() },
+            store = store,
+            scheduler = scheduler,
+            notifier = notifier,
+            canNotify = { true },
+            now = { instant(weekOneWednesday, 8, 0, 0, madrid) },
+            zone = { madrid },
+        )
+
+        var thrown: IllegalStateException? = null
+        try {
+            coordinator.handleTrigger()
+        } catch (failure: IllegalStateException) {
+            thrown = failure
+        }
+
+        assertEquals("notification binder failed", thrown?.message)
+        assertTrue(notifier.shown.isEmpty())
+        assertNull(store.lastNotifiedDate())
+        val expectedTomorrow = instant(weekOneWednesday.plusDays(1), 8, 0, 0, madrid)
+        assertEquals(expectedTomorrow, scheduler.scheduledTriggers.single())
+        assertEquals(expectedTomorrow.toEpochMilli(), store.lastScheduledTriggerMillis())
+    }
+
+    @Test
+    fun syncPreservesOverdueInexactAlarmWithinWindowAndReschedulesOutsideWindowOrOnForceOrZoneChange() = runBlocking {
+        val todayAtEight = instant(weekOneWednesday, 8, 0, 0, madrid)
+        val tomorrowAtEight = instant(weekOneWednesday.plusDays(1), 8, 0, 0, madrid)
+        var currentNow = instant(weekOneWednesday, 7, 30, 0, madrid)
+        var currentZone = madrid
+        val store = FakeReminderStateStore()
+        val scheduler = FakeReminderAlarmScheduler()
+        val coordinator = DailyReminderCoordinator(
+            loadSessions = { emptyList() },
+            store = store,
+            scheduler = scheduler,
+            notifier = FakeReminderNotifier(),
+            canNotify = { true },
+            now = { currentNow },
+            zone = { currentZone },
+        )
+
+        // Arm today's 08:00 alarm at 07:30.
+        assertEquals(todayAtEight, coordinator.sync())
+        assertEquals(1, scheduler.scheduledTriggers.size)
+        assertEquals(todayAtEight.toEpochMilli(), store.lastScheduledTriggerMillis())
+
+        // At 08:05 while today's inexact alarm is still pending delivery, sync keeps it intact.
+        currentNow = instant(weekOneWednesday, 8, 5, 0, madrid)
+        assertEquals(todayAtEight, coordinator.sync())
+        assertEquals(1, scheduler.scheduledTriggers.size)
+        assertEquals(todayAtEight.toEpochMilli(), store.lastScheduledTriggerMillis())
+
+        // At 10:00 (2-hour window elapsed), sync advances to tomorrow 08:00.
+        currentNow = instant(weekOneWednesday, 10, 0, 0, madrid)
+        assertEquals(tomorrowAtEight, coordinator.sync())
+        assertEquals(2, scheduler.scheduledTriggers.size)
+        assertEquals(tomorrowAtEight, scheduler.scheduledTriggers.last())
+        assertEquals(tomorrowAtEight.toEpochMilli(), store.lastScheduledTriggerMillis())
+
+        // Re-arm today's 08:00 to test forceReschedule (e.g. BOOT_COMPLETED / MY_PACKAGE_REPLACED) at 08:05.
+        store.recordScheduledTriggerMillis(todayAtEight.toEpochMilli())
+        currentNow = instant(weekOneWednesday, 8, 5, 0, madrid)
+        assertEquals(tomorrowAtEight, coordinator.sync(forceReschedule = true))
+        assertEquals(3, scheduler.scheduledTriggers.size)
+        assertEquals(tomorrowAtEight, scheduler.scheduledTriggers.last())
+
+        // Re-arm today's 08:00 Madrid to test westward TIMEZONE_CHANGED at 08:05 Madrid -> 07:05 UTC.
+        store.recordScheduledTriggerMillis(todayAtEight.toEpochMilli())
+        currentNow = instant(weekOneWednesday, 8, 5, 0, madrid)
+        currentZone = utc
+        val utcTodayAtEight = instant(weekOneWednesday, 8, 0, 0, utc)
+        assertEquals(utcTodayAtEight, coordinator.sync())
+        assertEquals(4, scheduler.scheduledTriggers.size)
+        assertEquals(utcTodayAtEight, scheduler.scheduledTriggers.last())
+        assertEquals(utcTodayAtEight.toEpochMilli(), store.lastScheduledTriggerMillis())
+
+        // With 08:00 UTC armed, an eastward TIMEZONE_CHANGED at 08:05 UTC -> 09:05 Madrid (inside Madrid's
+        // 2-hour window, but with a different 08:00 instant) must reschedule to tomorrow 08:00 Madrid.
+        currentNow = instant(weekOneWednesday, 8, 5, 0, utc)
+        currentZone = madrid
+        assertEquals(tomorrowAtEight, coordinator.sync())
+        assertEquals(5, scheduler.scheduledTriggers.size)
+        assertEquals(tomorrowAtEight, scheduler.scheduledTriggers.last())
+        assertEquals(tomorrowAtEight.toEpochMilli(), store.lastScheduledTriggerMillis())
+    }
+
+    @Test
+    fun firstEverSyncAfterEightSchedulesTomorrow() = runBlocking {
+        val store = FakeReminderStateStore()
+        val scheduler = FakeReminderAlarmScheduler()
+        val coordinator = DailyReminderCoordinator(
+            loadSessions = { emptyList() },
+            store = store,
+            scheduler = scheduler,
+            notifier = FakeReminderNotifier(),
+            canNotify = { true },
+            now = { instant(weekOneWednesday, 8, 5, 0, madrid) },
+            zone = { madrid },
+        )
+
+        val expectedTomorrow = instant(weekOneWednesday.plusDays(1), 8, 0, 0, madrid)
+        assertEquals(expectedTomorrow, coordinator.sync())
+        assertEquals(expectedTomorrow, scheduler.scheduledTriggers.single())
+        assertEquals(expectedTomorrow.toEpochMilli(), store.lastScheduledTriggerMillis())
     }
 
     @Test
@@ -558,52 +681,21 @@ class DailyReminderTest {
         assertEquals(1, notifier.shown.size)
         assertEquals(1, dbReads)
 
-        // Permission revoked before Thursday 08:00 EST -> cancels alarm and never posts.
+        // Permission revoked before Thursday 08:00 EST -> cancels alarm, clears tracked trigger, and never posts.
         permitted = false
         currentNow = instant(weekOneWednesday.plusDays(1), 8, 0, 0, newYork)
         assertNull(coordinator.handleTrigger())
         assertEquals(1, scheduler.cancelCalls)
+        assertNull(store.lastScheduledTriggerMillis())
         assertEquals(1, notifier.shown.size)
         assertEquals(1, dbReads)
     }
 
     @Test
-    fun pendingRoutinesHelperAndViewModelCompletionHookReflectWeeklyStatus() {
+    fun pendingPlannedDaysReflectsWeeklyStatusInScheduleOrder() {
         val completedMon = completedSession(fullBody, weekOneMonday, id = 1)
-        assertEquals(listOf(upperBody, lowerBodyCore), pendingRoutines(listOf(completedMon), weekOneWednesday))
-
-        var finishedCallbacks = 0
-        val dao = FakeSessionDao()
-        var currentMoment = Moment(
-            wallMillis = instant(weekOneMonday, 18, 0, 0, madrid).toEpochMilli(),
-            elapsedMillis = 10_000L,
-        )
-        val model = JournalViewModel(
-            dao = dao,
-            savedState = androidx.lifecycle.SavedStateHandle(),
-            scope = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.Unconfined),
-            now = { currentMoment },
-            zone = { madrid },
-            onSessionFinished = { finishedCallbacks += 1 },
-        )
-
-        // Ending early produces a partial session -> does not trigger completion callback.
-        model.start(fullBody)
-        model.finish(checkNotNull(model.active))
-        assertEquals(0, finishedCallbacks)
-
-        // Completing all sets produces a completed session -> triggers completion callback once.
-        model.start(fullBody)
-        repeat(fullBody.totalSets) { index ->
-            val setStart = 20_000L + index * 30_000L
-            currentMoment = Moment(currentMoment.wallMillis + 30_000L, setStart)
-            model.startSet(checkNotNull(model.active))
-            currentMoment = Moment(currentMoment.wallMillis + 15_000L, setStart + 15_000L)
-            model.finishSet(checkNotNull(model.active))
-            model.confirm(checkNotNull(model.active), 10)
-        }
-        model.finish(checkNotNull(model.active))
-        assertEquals(1, finishedCallbacks)
+        val remaining = pendingPlannedDays(listOf(completedMon), weekOneWednesday)
+        assertEquals(listOf(upperBody, lowerBodyCore), remaining.map { it.routine })
     }
 
     private fun instant(date: LocalDate, hour: Int, minute: Int, second: Int, zone: ZoneId): Instant =
@@ -634,10 +726,16 @@ class DailyReminderTest {
 
     private class FakeReminderStateStore(
         private var lastDate: LocalDate? = null,
+        private var lastScheduledMillis: Long? = null,
     ) : ReminderStateStore {
         override fun lastNotifiedDate(): LocalDate? = lastDate
         override fun recordNotifiedDate(date: LocalDate) {
             lastDate = date
+        }
+
+        override fun lastScheduledTriggerMillis(): Long? = lastScheduledMillis
+        override fun recordScheduledTriggerMillis(triggerMillis: Long?) {
+            lastScheduledMillis = triggerMillis
         }
     }
 
@@ -657,12 +755,14 @@ class DailyReminderTest {
 
     private class FakeReminderNotifier(
         private val allowShow: Boolean = true,
+        private val throwOnShow: Exception? = null,
     ) : ReminderNotifier {
         val shown = mutableListOf<ReminderContent>()
         var cancelCalls: Int = 0
             private set
 
         override fun show(content: ReminderContent): Boolean {
+            throwOnShow?.let { throw it }
             if (!allowShow) return false
             shown += content
             return true

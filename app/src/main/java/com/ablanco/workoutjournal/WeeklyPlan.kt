@@ -33,8 +33,6 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
 import java.time.DayOfWeek
 import java.time.LocalDate
-import java.time.format.TextStyle
-import java.util.Locale
 import kotlinx.coroutines.delay
 
 internal data class RoutineActionState(
@@ -57,8 +55,6 @@ internal fun weeklyProgressLabel(completed: Int, total: Int): String =
     } else {
         "$completed of $total routines complete"
     }
-
-internal fun dayName(day: DayOfWeek): String = day.getDisplayName(TextStyle.FULL, Locale.ENGLISH)
 
 internal fun canPreviewDay(planned: PlannedDay, today: DayOfWeek): Boolean =
     planned.routine != null && planned.day != today

@@ -4,8 +4,10 @@ import androidx.room.Entity
 import androidx.room.PrimaryKey
 import java.time.DayOfWeek
 import java.time.LocalDate
+import java.time.format.TextStyle
 import java.time.temporal.ChronoUnit
 import java.time.temporal.TemporalAdjusters
+import java.util.Locale
 import kotlinx.serialization.Serializable
 
 @Serializable
@@ -146,6 +148,8 @@ fun nextPlannedDay(after: LocalDate): PlannedDay {
 }
 
 fun LocalDate.monday(): LocalDate = with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY))
+
+internal fun dayName(day: DayOfWeek): String = day.getDisplayName(TextStyle.FULL, Locale.ENGLISH)
 
 // Wall time labels the workout. Only elapsed time participates in duration calculations.
 data class Moment(val wallMillis: Long, val elapsedMillis: Long)

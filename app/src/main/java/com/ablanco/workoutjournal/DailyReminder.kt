@@ -6,13 +6,13 @@ import java.time.LocalDate
 import java.time.LocalTime
 import java.time.ZoneId
 import java.time.ZonedDateTime
-import java.time.format.TextStyle
-import java.util.Locale
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 
 val REMINDER_TIME: LocalTime = LocalTime.of(8, 0)
 val EARLY_DELIVERY_GRACE: Duration = Duration.ofSeconds(60)
+val INEXACT_OVERDUE_WINDOW: Duration = Duration.ofHours(2)
 
 data class ReminderContent(
     val title: String,
@@ -71,9 +71,6 @@ fun pendingPlannedDays(sessions: List<WorkoutSession>, today: LocalDate): List<P
     }
 }
 
-fun pendingRoutines(sessions: List<WorkoutSession>, today: LocalDate): List<Routine> =
-    pendingPlannedDays(sessions, today).mapNotNull { it.routine }
-
 fun buildReminderContent(pendingDays: List<PlannedDay>, today: LocalDate): ReminderContent {
     require(pendingDays.isNotEmpty()) { "Reminder content requires at least one pending routine." }
     val pending = pendingDays.map { checkNotNull(it.routine) }
@@ -85,7 +82,7 @@ fun buildReminderContent(pendingDays: List<PlannedDay>, today: LocalDate): Remin
     val summary = pending.joinToString(", ") { it.name }
     val expandedText = pendingDays.joinToString("\n") { planned ->
         val routine = checkNotNull(planned.routine)
-        val weekday = planned.day.getDisplayName(TextStyle.FULL, Locale.ENGLISH)
+        val weekday = dayName(planned.day)
         val dayLabel = if (planned.day == today.dayOfWeek) "$weekday (Today)" else weekday
         "$dayLabel · ${routine.name}"
     }
@@ -145,6 +142,8 @@ fun evaluateReminder(
 interface ReminderStateStore {
     fun lastNotifiedDate(): LocalDate?
     fun recordNotifiedDate(date: LocalDate)
+    fun lastScheduledTriggerMillis(): Long?
+    fun recordScheduledTriggerMillis(triggerMillis: Long?)
 }
 
 interface ReminderAlarmScheduler {
@@ -167,23 +166,47 @@ class DailyReminderCoordinator(
     private val zone: () -> ZoneId = { ZoneId.systemDefault() },
     private val mutex: Mutex = Mutex(),
 ) {
-    suspend fun sync(): Instant? = mutex.withLock {
+    private fun scheduleAndRecord(trigger: Instant) {
+        scheduler.schedule(trigger)
+        store.recordScheduledTriggerMillis(trigger.toEpochMilli())
+    }
+
+    private fun cancelAndClear() {
+        scheduler.cancel()
+        store.recordScheduledTriggerMillis(null)
+    }
+
+    suspend fun sync(forceReschedule: Boolean = false): Instant? = mutex.withLock {
         if (!canNotify()) {
-            scheduler.cancel()
+            cancelAndClear()
             return@withLock null
         }
+        val currentNow = now()
+        val currentZone = zone()
+        val today = currentNow.atZone(currentZone).toLocalDate()
+        val todayAtEight = localReminderInstant(today, currentZone)
+        val lastNotified = store.lastNotifiedDate()
+        if (
+            !forceReschedule &&
+            lastNotified != today &&
+            store.lastScheduledTriggerMillis() == todayAtEight.toEpochMilli() &&
+            !currentNow.isBefore(todayAtEight) &&
+            currentNow.isBefore(todayAtEight.plus(INEXACT_OVERDUE_WINDOW))
+        ) {
+            return@withLock todayAtEight
+        }
         val trigger = nextReminderTrigger(
-            now = now(),
-            zone = zone(),
-            lastNotifiedDate = store.lastNotifiedDate(),
+            now = currentNow,
+            zone = currentZone,
+            lastNotifiedDate = lastNotified,
         )
-        scheduler.schedule(trigger)
+        scheduleAndRecord(trigger)
         trigger
     }
 
     suspend fun handleTrigger(): ReminderDecision? = mutex.withLock {
         if (!canNotify()) {
-            scheduler.cancel()
+            cancelAndClear()
             return@withLock null
         }
         val currentNow = now()
@@ -191,45 +214,51 @@ class DailyReminderCoordinator(
         val lastNotified = store.lastNotifiedDate()
 
         checkPreDeliverySkip(currentNow, currentZone, lastNotified)?.let { skip ->
-            scheduler.schedule(skip.nextTrigger)
+            scheduleAndRecord(skip.nextTrigger)
             return@withLock skip
         }
 
-        val sessions = loadSessions()
-        val decision = evaluateReminder(
-            sessions = sessions,
-            now = currentNow,
-            zone = currentZone,
-            lastNotifiedDate = lastNotified,
+        val nextDayTrigger = localReminderInstant(
+            currentNow.atZone(currentZone).toLocalDate().plusDays(1),
+            currentZone,
         )
-        when (decision) {
-            is ReminderDecision.Deliver -> {
-                if (notifier.show(decision.content)) {
-                    store.recordNotifiedDate(decision.date)
-                    scheduler.schedule(decision.nextTrigger)
-                } else {
-                    scheduler.cancel()
-                    return@withLock null
+        var chainHandled = false
+        try {
+            val sessions = loadSessions()
+            val decision = evaluateReminder(
+                sessions = sessions,
+                now = currentNow,
+                zone = currentZone,
+                lastNotifiedDate = lastNotified,
+            )
+            when (decision) {
+                is ReminderDecision.Deliver -> {
+                    if (notifier.show(decision.content)) {
+                        store.recordNotifiedDate(decision.date)
+                        scheduleAndRecord(decision.nextTrigger)
+                        chainHandled = true
+                    } else {
+                        cancelAndClear()
+                        chainHandled = true
+                        return@withLock null
+                    }
+                }
+                is ReminderDecision.Skip -> {
+                    if (decision.reason == SkipReason.PlanComplete) {
+                        notifier.cancel()
+                    }
+                    scheduleAndRecord(decision.nextTrigger)
+                    chainHandled = true
                 }
             }
-            is ReminderDecision.Skip -> {
-                if (decision.reason == SkipReason.PlanComplete) {
-                    notifier.cancel()
-                }
-                scheduler.schedule(decision.nextTrigger)
+            decision
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (failure: Exception) {
+            if (!chainHandled && canNotify()) {
+                scheduleAndRecord(nextDayTrigger)
             }
-        }
-        decision
-    }
-
-    suspend fun dismissIfPlanComplete(): Boolean = mutex.withLock {
-        val today = now().atZone(zone()).toLocalDate()
-        val sessions = loadSessions()
-        if (pendingPlannedDays(sessions, today).isEmpty()) {
-            notifier.cancel()
-            true
-        } else {
-            false
+            throw failure
         }
     }
 }

@@ -12,7 +12,6 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.util.Log
-import androidx.activity.result.ActivityResultLauncher
 import androidx.core.content.edit
 import java.time.DateTimeException
 import java.time.Instant
@@ -31,6 +30,7 @@ private const val REMINDER_ALARM_REQUEST_CODE = 1
 private const val REMINDER_CONTENT_REQUEST_CODE = 2
 private const val PREFS_NAME = "daily_reminders"
 private const val KEY_LAST_NOTIFIED_DATE = "last_notified_date"
+private const val KEY_LAST_SCHEDULED_TRIGGER_MILLIS = "last_scheduled_trigger_millis"
 private const val KEY_PERMISSION_REQUESTED = "permission_requested"
 private const val PINE_ARGB = 0xFF163E34.toInt()
 private const val LOG_TAG = "DailyReminder"
@@ -52,6 +52,25 @@ internal class SharedPrefsReminderStore(context: Context) : ReminderStateStore {
     override fun recordNotifiedDate(date: LocalDate) {
         prefs.edit(commit = true) {
             putString(KEY_LAST_NOTIFIED_DATE, date.toString())
+        }
+    }
+
+    override fun lastScheduledTriggerMillis(): Long? =
+        if (prefs.contains(KEY_LAST_SCHEDULED_TRIGGER_MILLIS)) {
+            prefs.getLong(KEY_LAST_SCHEDULED_TRIGGER_MILLIS, 0L)
+        } else {
+            null
+        }
+
+    // Runs on Dispatchers.IO inside BroadcastReceiver.goAsync(); flush before pendingResult.finish().
+    @SuppressLint("ApplySharedPref")
+    override fun recordScheduledTriggerMillis(triggerMillis: Long?) {
+        prefs.edit(commit = true) {
+            if (triggerMillis == null) {
+                remove(KEY_LAST_SCHEDULED_TRIGGER_MILLIS)
+            } else {
+                putLong(KEY_LAST_SCHEDULED_TRIGGER_MILLIS, triggerMillis)
+            }
         }
     }
 
@@ -100,10 +119,7 @@ internal class AndroidReminderNotifier(context: Context) : ReminderNotifier {
     private val notificationManager = appContext.getSystemService(NotificationManager::class.java)
 
     override fun show(content: ReminderContent): Boolean {
-        if (appContext.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
-            return false
-        }
-        if (!notificationManager.areNotificationsEnabled()) {
+        if (!DailyReminders.canPostNotifications(appContext)) {
             return false
         }
         DailyReminders.ensureChannel(appContext)
@@ -162,15 +178,11 @@ internal object DailyReminders {
         return appContext.getSystemService(NotificationManager::class.java).areNotificationsEnabled()
     }
 
-    fun requestPermissionOnce(context: Context, launcher: ActivityResultLauncher<String>) {
-        val appContext = context.applicationContext
-        if (appContext.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED) {
-            return
-        }
-        val store = SharedPrefsReminderStore(appContext)
-        if (store.wasPermissionRequested()) return
-        store.markPermissionRequested()
-        launcher.launch(Manifest.permission.POST_NOTIFICATIONS)
+    fun hasRequestedPermission(context: Context): Boolean =
+        SharedPrefsReminderStore(context).wasPermissionRequested()
+
+    fun markPermissionRequested(context: Context) {
+        SharedPrefsReminderStore(context).markPermissionRequested()
     }
 
     fun coordinator(
@@ -201,29 +213,17 @@ internal object DailyReminders {
             }
         }
     }
-
-    fun dismissIfPlanCompleteAsync(context: Context) {
-        val app = context.applicationContext as JournalApp
-        app.applicationScope.launch {
-            try {
-                coordinator(app).dismissIfPlanComplete()
-            } catch (cancelled: CancellationException) {
-                throw cancelled
-            } catch (failure: Exception) {
-                Log.e(LOG_TAG, "Failed to clear completed reminder notification", failure)
-            }
-        }
-    }
 }
 
 class DailyReminderReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         val action = intent.action ?: return
         val isTrigger = action == ACTION_DAILY_REMINDER
-        val isReschedule = action == Intent.ACTION_BOOT_COMPLETED ||
-            action == Intent.ACTION_TIMEZONE_CHANGED ||
-            action == Intent.ACTION_TIME_CHANGED ||
+        val forceReschedule = action == Intent.ACTION_BOOT_COMPLETED ||
             action == Intent.ACTION_MY_PACKAGE_REPLACED
+        val isReschedule = forceReschedule ||
+            action == Intent.ACTION_TIMEZONE_CHANGED ||
+            action == Intent.ACTION_TIME_CHANGED
         if (!isTrigger && !isReschedule) return
 
         val overrideZone = if (action == Intent.ACTION_TIMEZONE_CHANGED) {
@@ -242,7 +242,7 @@ class DailyReminderReceiver : BroadcastReceiver() {
                 if (isTrigger) {
                     coordinator.handleTrigger()
                 } else {
-                    coordinator.sync()
+                    coordinator.sync(forceReschedule = forceReschedule)
                 }
             } catch (cancelled: CancellationException) {
                 throw cancelled
