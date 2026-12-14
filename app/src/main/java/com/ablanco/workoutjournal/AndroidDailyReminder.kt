@@ -1,0 +1,262 @@
+package com.ablanco.workoutjournal
+
+import android.Manifest
+import android.annotation.SuppressLint
+import android.app.AlarmManager
+import android.app.Notification
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.util.Log
+import androidx.activity.result.ActivityResultLauncher
+import androidx.core.content.edit
+import java.time.DateTimeException
+import java.time.Instant
+import java.time.LocalDate
+import java.time.ZoneId
+import java.time.format.DateTimeParseException
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+
+internal const val ACTION_DAILY_REMINDER = "com.ablanco.workoutjournal.action.DAILY_REMINDER"
+internal const val REMINDER_CHANNEL_ID = "daily_workout_reminders"
+internal const val REMINDER_NOTIFICATION_ID = 1001
+
+private const val REMINDER_ALARM_REQUEST_CODE = 1
+private const val REMINDER_CONTENT_REQUEST_CODE = 2
+private const val PREFS_NAME = "daily_reminders"
+private const val KEY_LAST_NOTIFIED_DATE = "last_notified_date"
+private const val KEY_PERMISSION_REQUESTED = "permission_requested"
+private const val PINE_ARGB = 0xFF163E34.toInt()
+private const val LOG_TAG = "DailyReminder"
+
+internal class SharedPrefsReminderStore(context: Context) : ReminderStateStore {
+    private val prefs = context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+
+    override fun lastNotifiedDate(): LocalDate? {
+        val raw = prefs.getString(KEY_LAST_NOTIFIED_DATE, null) ?: return null
+        return try {
+            LocalDate.parse(raw)
+        } catch (_: DateTimeParseException) {
+            null
+        }
+    }
+
+    // Runs on Dispatchers.IO inside BroadcastReceiver.goAsync(); flush before pendingResult.finish().
+    @SuppressLint("ApplySharedPref")
+    override fun recordNotifiedDate(date: LocalDate) {
+        prefs.edit(commit = true) {
+            putString(KEY_LAST_NOTIFIED_DATE, date.toString())
+        }
+    }
+
+    fun wasPermissionRequested(): Boolean = prefs.getBoolean(KEY_PERMISSION_REQUESTED, false)
+
+    fun markPermissionRequested() {
+        prefs.edit {
+            putBoolean(KEY_PERMISSION_REQUESTED, true)
+        }
+    }
+}
+
+internal class AlarmManagerReminderScheduler(context: Context) : ReminderAlarmScheduler {
+    private val appContext = context.applicationContext
+    private val alarmManager = appContext.getSystemService(AlarmManager::class.java)
+
+    private fun pendingIntent(flags: Int): PendingIntent? {
+        val intent = Intent(appContext, DailyReminderReceiver::class.java)
+            .setAction(ACTION_DAILY_REMINDER)
+        return PendingIntent.getBroadcast(
+            appContext,
+            REMINDER_ALARM_REQUEST_CODE,
+            intent,
+            flags or PendingIntent.FLAG_IMMUTABLE,
+        )
+    }
+
+    override fun schedule(triggerAt: Instant) {
+        val operation = checkNotNull(pendingIntent(PendingIntent.FLAG_UPDATE_CURRENT))
+        alarmManager.setAndAllowWhileIdle(
+            AlarmManager.RTC_WAKEUP,
+            triggerAt.toEpochMilli(),
+            operation,
+        )
+    }
+
+    override fun cancel() {
+        val operation = pendingIntent(PendingIntent.FLAG_NO_CREATE) ?: return
+        alarmManager.cancel(operation)
+        operation.cancel()
+    }
+}
+
+internal class AndroidReminderNotifier(context: Context) : ReminderNotifier {
+    private val appContext = context.applicationContext
+    private val notificationManager = appContext.getSystemService(NotificationManager::class.java)
+
+    override fun show(content: ReminderContent): Boolean {
+        if (appContext.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
+            return false
+        }
+        if (!notificationManager.areNotificationsEnabled()) {
+            return false
+        }
+        DailyReminders.ensureChannel(appContext)
+        val launchIntent = Intent(appContext, MainActivity::class.java).apply {
+            action = Intent.ACTION_MAIN
+            addCategory(Intent.CATEGORY_LAUNCHER)
+            flags = Intent.FLAG_ACTIVITY_NEW_TASK or
+                Intent.FLAG_ACTIVITY_SINGLE_TOP or
+                Intent.FLAG_ACTIVITY_CLEAR_TOP
+        }
+        val contentIntent = PendingIntent.getActivity(
+            appContext,
+            REMINDER_CONTENT_REQUEST_CODE,
+            launchIntent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+        )
+        val notification = Notification.Builder(appContext, REMINDER_CHANNEL_ID)
+            .setSmallIcon(R.drawable.ic_notification)
+            .setColor(PINE_ARGB)
+            .setCategory(Notification.CATEGORY_REMINDER)
+            .setContentTitle(content.title)
+            .setContentText(content.summary)
+            .setStyle(Notification.BigTextStyle().bigText(content.expandedText))
+            .setContentIntent(contentIntent)
+            .setAutoCancel(true)
+            .build()
+        notificationManager.notify(REMINDER_NOTIFICATION_ID, notification)
+        return true
+    }
+
+    override fun cancel() {
+        notificationManager.cancel(REMINDER_NOTIFICATION_ID)
+    }
+}
+
+internal object DailyReminders {
+    private val mutex = Mutex()
+
+    fun ensureChannel(context: Context) {
+        val manager = context.applicationContext.getSystemService(NotificationManager::class.java)
+        val channel = NotificationChannel(
+            REMINDER_CHANNEL_ID,
+            "Daily workout reminders",
+            NotificationManager.IMPORTANCE_DEFAULT,
+        ).apply {
+            description = "Daily 08:00 reminders when routines are still pending for this week’s plan."
+        }
+        manager.createNotificationChannel(channel)
+    }
+
+    fun canPostNotifications(context: Context): Boolean {
+        val appContext = context.applicationContext
+        val granted = appContext.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) ==
+            PackageManager.PERMISSION_GRANTED
+        if (!granted) return false
+        return appContext.getSystemService(NotificationManager::class.java).areNotificationsEnabled()
+    }
+
+    fun requestPermissionOnce(context: Context, launcher: ActivityResultLauncher<String>) {
+        val appContext = context.applicationContext
+        if (appContext.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED) {
+            return
+        }
+        val store = SharedPrefsReminderStore(appContext)
+        if (store.wasPermissionRequested()) return
+        store.markPermissionRequested()
+        launcher.launch(Manifest.permission.POST_NOTIFICATIONS)
+    }
+
+    fun coordinator(
+        context: Context,
+        zone: () -> ZoneId = { ZoneId.systemDefault() },
+    ): DailyReminderCoordinator {
+        val app = context.applicationContext as JournalApp
+        return DailyReminderCoordinator(
+            loadSessions = { app.database.sessions().sessions() },
+            store = SharedPrefsReminderStore(app),
+            scheduler = AlarmManagerReminderScheduler(app),
+            notifier = AndroidReminderNotifier(app),
+            canNotify = { canPostNotifications(app) },
+            zone = zone,
+            mutex = mutex,
+        )
+    }
+
+    fun syncAsync(context: Context) {
+        val app = context.applicationContext as JournalApp
+        app.applicationScope.launch {
+            try {
+                coordinator(app).sync()
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (failure: Exception) {
+                Log.e(LOG_TAG, "Failed to sync daily reminder schedule", failure)
+            }
+        }
+    }
+
+    fun dismissIfPlanCompleteAsync(context: Context) {
+        val app = context.applicationContext as JournalApp
+        app.applicationScope.launch {
+            try {
+                coordinator(app).dismissIfPlanComplete()
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (failure: Exception) {
+                Log.e(LOG_TAG, "Failed to clear completed reminder notification", failure)
+            }
+        }
+    }
+}
+
+class DailyReminderReceiver : BroadcastReceiver() {
+    override fun onReceive(context: Context, intent: Intent) {
+        val action = intent.action ?: return
+        val isTrigger = action == ACTION_DAILY_REMINDER
+        val isReschedule = action == Intent.ACTION_BOOT_COMPLETED ||
+            action == Intent.ACTION_TIMEZONE_CHANGED ||
+            action == Intent.ACTION_TIME_CHANGED ||
+            action == Intent.ACTION_MY_PACKAGE_REPLACED
+        if (!isTrigger && !isReschedule) return
+
+        val overrideZone = if (action == Intent.ACTION_TIMEZONE_CHANGED) {
+            intent.getStringExtra(Intent.EXTRA_TIMEZONE)?.let(::parseZoneIdOrNull)
+        } else {
+            null
+        }
+        val app = context.applicationContext as? JournalApp ?: return
+        val pendingResult = goAsync()
+        app.applicationScope.launch {
+            try {
+                val coordinator = DailyReminders.coordinator(
+                    context = app,
+                    zone = { overrideZone ?: ZoneId.systemDefault() },
+                )
+                if (isTrigger) {
+                    coordinator.handleTrigger()
+                } else {
+                    coordinator.sync()
+                }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (failure: Exception) {
+                Log.e(LOG_TAG, "Failed to handle reminder broadcast: $action", failure)
+            } finally {
+                pendingResult.finish()
+            }
+        }
+    }
+}
+
+private fun parseZoneIdOrNull(id: String): ZoneId? = try {
+    ZoneId.of(id)
+} catch (_: DateTimeException) {
+    null
+}

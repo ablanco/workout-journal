@@ -18,11 +18,19 @@ import java.time.Instant
 import java.time.ZoneId
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
 
 class JournalApp : Application() {
     val database by lazy {
         Room.databaseBuilder(this, JournalDatabase::class.java, "journal.db").build()
+    }
+    val applicationScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+
+    override fun onCreate() {
+        super.onCreate()
+        DailyReminders.ensureChannel(this)
     }
 }
 
@@ -35,6 +43,7 @@ class JournalViewModel internal constructor(
     autoLoad: Boolean = true,
     private val now: () -> Moment = { Moment(System.currentTimeMillis(), SystemClock.elapsedRealtime()) },
     private val zone: () -> ZoneId = { ZoneId.systemDefault() },
+    private val onSessionFinished: () -> Unit = {},
 ) : ViewModel() {
     var active by mutableStateOf<WorkoutSession?>(null)
         private set
@@ -153,6 +162,7 @@ class JournalViewModel internal constructor(
                 active = null
                 history = listOf(saved) + history
                 openDetails(saved)
+                if (saved.complete) onSessionFinished()
             }
         }
     }
@@ -188,6 +198,7 @@ class JournalViewModel internal constructor(
                 JournalViewModel(
                     dao = app.database.sessions(),
                     savedState = createSavedStateHandle(),
+                    onSessionFinished = { DailyReminders.dismissIfPlanCompleteAsync(app) },
                 )
             }
         }

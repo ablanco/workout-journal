@@ -5,6 +5,7 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
@@ -41,9 +42,15 @@ val CardShape = RoundedCornerShape(24.dp)
 
 class MainActivity : ComponentActivity() {
     private val journal by viewModels<JournalViewModel> { JournalViewModel.Factory }
+    private val notificationPermission = registerForActivityResult(
+        ActivityResultContracts.RequestPermission(),
+    ) {
+        DailyReminders.syncAsync(this)
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        DailyReminders.requestPermissionOnce(this, notificationPermission)
         enableEdgeToEdge()
         setContent {
             MaterialTheme(
@@ -55,6 +62,11 @@ class MainActivity : ComponentActivity() {
                 Journal(journal)
             }
         }
+    }
+
+    override fun onStart() {
+        super.onStart()
+        DailyReminders.syncAsync(this)
     }
 }
 
