@@ -30,9 +30,9 @@ val fullBody = Routine(
     id = "full-body",
     name = "Full body strength",
     exercises = listOf(
-        Exercise("Goblet squat", "Dumbbell", 2, 10),
-        Exercise("Dumbbell floor press", "Dumbbells & mat", 2, 8),
-        Exercise("Glute bridge", "Exercise mat", 2, 12),
+        Exercise("Goblet squat", "Dumbbell", 3, 10),
+        Exercise("Dumbbell floor press", "Dumbbells & mat", 3, 8),
+        Exercise("Glute bridge", "Exercise mat", 3, 12),
     ),
 )
 
@@ -40,9 +40,9 @@ val upperBody = Routine(
     id = "upper-body",
     name = "Upper body push & pull",
     exercises = listOf(
-        Exercise("Push-up on handles", "Push-up handles", 2, 10),
-        Exercise("Chest expander pull-apart", "Chest expander band", 2, 12),
-        Exercise("Bent-over dumbbell row", "Dumbbells", 2, 10),
+        Exercise("Push-up on handles", "Push-up handles", 3, 10),
+        Exercise("Chest expander pull-apart", "Chest expander band", 3, 12),
+        Exercise("Bent-over dumbbell row", "Dumbbells", 3, 10),
     ),
 )
 
@@ -50,13 +50,36 @@ val lowerBodyCore = Routine(
     id = "lower-body-core",
     name = "Lower body & core",
     exercises = listOf(
-        Exercise("Dumbbell Romanian deadlift", "Dumbbells", 2, 10),
-        Exercise("Ankle-weight donkey kick", "Ankle weights & mat", 2, 12),
-        Exercise("Dead bug", "Exercise mat", 2, 12),
+        Exercise("Dumbbell Romanian deadlift", "Dumbbells", 3, 10),
+        Exercise("Ankle-weight donkey kick", "Ankle weights & mat", 3, 12),
+        Exercise("Dead bug", "Exercise mat", 3, 12),
     ),
 )
 
-val routines = listOf(fullBody, upperBody, lowerBodyCore)
+data class PlannedDay(val day: DayOfWeek, val routine: Routine?)
+
+val weeklySchedule = listOf(
+    PlannedDay(DayOfWeek.MONDAY, fullBody),
+    PlannedDay(DayOfWeek.TUESDAY, null),
+    PlannedDay(DayOfWeek.WEDNESDAY, upperBody),
+    PlannedDay(DayOfWeek.THURSDAY, null),
+    PlannedDay(DayOfWeek.FRIDAY, lowerBodyCore),
+    PlannedDay(DayOfWeek.SATURDAY, null),
+    PlannedDay(DayOfWeek.SUNDAY, null),
+)
+
+val routines = weeklySchedule.mapNotNull { it.routine }
+
+fun routineFor(day: DayOfWeek): Routine? = weeklySchedule.firstOrNull { it.day == day }?.routine
+
+fun nextPlannedDay(after: LocalDate): PlannedDay {
+    for (offset in 1L..7L) {
+        val candidate = after.plusDays(offset)
+        val scheduled = weeklySchedule.first { it.day == candidate.dayOfWeek }
+        if (scheduled.routine != null) return scheduled
+    }
+    error("Weekly schedule must include at least one routine")
+}
 
 fun LocalDate.monday(): LocalDate = with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY))
 

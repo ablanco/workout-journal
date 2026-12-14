@@ -11,7 +11,7 @@ Workout Journal is a native Android app for following a weekly exercise plan at 
 ## Routines and weekly plan
 
 - The app ships with predefined routines designed around the equipment available at home. Available equipment includes dumbbells, push-up handles, chest expander bands, ankle weights, and an exercise mat. The routines and their exercises, sets, and target repetitions will be defined during development.
-- The built-in plan repeats every Monday in the device's local time zone. The weekly plan shows which routines are pending or complete, and the user may start any of the week's routines at a convenient time.
+- The built-in plan repeats every Monday in the device's local time zone, scheduling one distinct routine on Monday, Wednesday, and Friday with rest days in between and 3 sets per exercise. The weekly plan shows today's scheduled routine as the only startable workout (or a rest day when none is scheduled), alongside a compact Monday-to-Sunday overview of each day's routine and status.
 - Completing all prescribed sets records the session in history and completes the planned routine the session started from. A session that starts Sunday and finishes Monday still belongs to the previous week's plan.
 - The user can repeat a routine after completing it. Each repeat is a separate history entry, and the planned routine is counted once for the week.
 

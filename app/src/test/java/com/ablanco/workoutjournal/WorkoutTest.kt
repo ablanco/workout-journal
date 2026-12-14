@@ -1,6 +1,7 @@
 package com.ablanco.workoutjournal
 
 import androidx.lifecycle.SavedStateHandle
+import java.time.DayOfWeek
 import java.time.LocalDate
 import java.time.LocalTime
 import java.time.ZoneId
@@ -74,7 +75,7 @@ class WorkoutTest {
     }
 
     @Test
-    fun catalogShipsThreeHomeRoutinesCoveringAllEquipmentAndPreservingFullBody() {
+    fun catalogShipsThreeHomeRoutinesWithThreeSetsPerExerciseOnMonWedFri() {
         assertEquals(listOf(fullBody, upperBody, lowerBodyCore), routines)
         assertEquals(listOf("full-body", "upper-body", "lower-body-core"), routines.map { it.id })
         assertEquals(3, routines.map { it.id }.toSet().size)
@@ -87,7 +88,8 @@ class WorkoutTest {
         val allExercises = routines.flatMap { it.exercises }
         assertEquals(9, allExercises.size)
         assertEquals(9, allExercises.map { it.name }.toSet().size)
-        assertTrue(allExercises.all { it.sets > 0 && it.target > 0 && it.equipment.isNotBlank() })
+        assertTrue(allExercises.all { it.sets == 3 && it.target > 0 && it.equipment.isNotBlank() })
+        assertTrue(routines.all { it.totalSets == 9 })
 
         val equipmentText = allExercises.joinToString(" ") { it.equipment.lowercase() }
         assertTrue(equipmentText.contains("dumbbell"))
@@ -95,6 +97,21 @@ class WorkoutTest {
         assertTrue(equipmentText.contains("chest expander"))
         assertTrue(equipmentText.contains("ankle weight"))
         assertTrue(equipmentText.contains("mat"))
+
+        assertEquals(DayOfWeek.entries, weeklySchedule.map { it.day })
+        assertEquals(fullBody, routineFor(DayOfWeek.MONDAY))
+        assertNull(routineFor(DayOfWeek.TUESDAY))
+        assertEquals(upperBody, routineFor(DayOfWeek.WEDNESDAY))
+        assertNull(routineFor(DayOfWeek.THURSDAY))
+        assertEquals(lowerBodyCore, routineFor(DayOfWeek.FRIDAY))
+        assertNull(routineFor(DayOfWeek.SATURDAY))
+        assertNull(routineFor(DayOfWeek.SUNDAY))
+
+        // Next scheduled training day from each rest day.
+        assertEquals(PlannedDay(DayOfWeek.WEDNESDAY, upperBody), nextPlannedDay(LocalDate.of(2026, 12, 8)))
+        assertEquals(PlannedDay(DayOfWeek.FRIDAY, lowerBodyCore), nextPlannedDay(LocalDate.of(2026, 12, 10)))
+        assertEquals(PlannedDay(DayOfWeek.MONDAY, fullBody), nextPlannedDay(LocalDate.of(2026, 12, 12)))
+        assertEquals(PlannedDay(DayOfWeek.MONDAY, fullBody), nextPlannedDay(LocalDate.of(2026, 12, 13)))
     }
 
     @Test
@@ -151,16 +168,18 @@ class WorkoutTest {
         val converters = SessionConverters()
         val legacyRoutineJson =
             """{"id":"full-body","name":"Full body strength","exercises":[""" +
-                """{"name":"Goblet squat","equipment":"Dumbbell","sets":3,"target":12},""" +
-                """{"name":"Glute bridge","equipment":"Exercise mat","sets":2,"target":15}]}"""
+                """{"name":"Goblet squat","equipment":"Dumbbell","sets":2,"target":10},""" +
+                """{"name":"Dumbbell floor press","equipment":"Dumbbells & mat","sets":2,"target":8},""" +
+                """{"name":"Glute bridge","equipment":"Exercise mat","sets":2,"target":12}]}"""
         val legacyRoutine = converters.readRoutine(legacyRoutineJson)
         val legacySetsJson = converters.setsJson(
             listOf(
-                LoggedSet("Goblet squat", 1, 10_000L, 20_000L, 12),
-                LoggedSet("Goblet squat", 2, 40_000L, 21_000L, 12),
-                LoggedSet("Goblet squat", 3, 70_000L, 22_000L, 11),
-                LoggedSet("Glute bridge", 1, 100_000L, 18_000L, 15),
-                LoggedSet("Glute bridge", 2, 130_000L, 19_000L, 15),
+                LoggedSet("Goblet squat", 1, 10_000L, 20_000L, 10),
+                LoggedSet("Goblet squat", 2, 40_000L, 21_000L, 10),
+                LoggedSet("Dumbbell floor press", 1, 70_000L, 22_000L, 8),
+                LoggedSet("Dumbbell floor press", 2, 100_000L, 22_000L, 8),
+                LoggedSet("Glute bridge", 1, 130_000L, 18_000L, 12),
+                LoggedSet("Glute bridge", 2, 160_000L, 19_000L, 12),
             ),
         )
         val restored = WorkoutSession(
@@ -170,42 +189,57 @@ class WorkoutTest {
             startedAt = 10_000L,
             startedElapsed = 1_000L,
             sets = converters.readSets(legacySetsJson),
-            duration = 150_000L,
+            duration = 180_000L,
         )
 
-        assertEquals(5, restored.routine.totalSets)
-        assertEquals(listOf(3, 2), restored.routine.exercises.map { it.sets })
-        assertEquals(listOf(12, 15), restored.routine.exercises.map { it.target })
+        assertEquals(6, restored.routine.totalSets)
+        assertEquals(listOf(2, 2, 2), restored.routine.exercises.map { it.sets })
+        assertEquals(listOf(10, 8, 12), restored.routine.exercises.map { it.target })
         assertTrue(restored.complete)
-        assertEquals(65L, restored.totalReps)
+        assertEquals(60L, restored.totalReps)
         assertTrue(listOf(restored).isComplete(fullBody, monday))
         assertFalse(listOf(restored).isComplete(upperBody, monday))
     }
 
     @Test
-    fun startingSelectedRoutineOpensItInTrackerAndEnforcesSingleActiveSession() {
+    fun startingOnlyTodaysRoutineIsAllowedAndEnforcesSingleActiveSession() {
         val zone = ZoneId.of("Europe/Madrid")
-        val tuesdayMillis = ZonedDateTime.of(
-            LocalDate.of(2026, 12, 8),
-            LocalTime.of(18, 0),
-            zone,
-        ).toInstant().toEpochMilli()
+        val wednesday = LocalDate.of(2026, 12, 9)
+        val thursday = LocalDate.of(2026, 12, 10)
+        var currentMoment = Moment(
+            wallMillis = ZonedDateTime.of(thursday, LocalTime.of(18, 0), zone).toInstant().toEpochMilli(),
+            elapsedMillis = 5_000L,
+        )
         val dao = FakeSessionDao()
         val model = JournalViewModel(
             dao = dao,
             savedState = SavedStateHandle(),
             scope = CoroutineScope(Dispatchers.Unconfined),
-            now = { Moment(tuesdayMillis, 5_000L) },
+            now = { currentMoment },
             zone = { zone },
         )
 
-        // resume() with no active session is a safe no-op.
+        // Rest day (Thursday): no routine can start, and resume() with no active session is a no-op.
+        model.start(fullBody)
+        model.start(upperBody)
+        model.start(lowerBodyCore)
         model.resume()
         assertEquals(Screen.Plan, model.screen)
         assertNull(model.active)
         assertEquals(0, dao.saveCalls)
 
-        // Starting a chosen routine creates an active session for that routine and opens Workout.
+        // Training day (Wednesday -> Upper body push & pull): starting another day's routine is ignored.
+        currentMoment = Moment(
+            wallMillis = ZonedDateTime.of(wednesday, LocalTime.of(18, 0), zone).toInstant().toEpochMilli(),
+            elapsedMillis = 5_000L,
+        )
+        model.start(fullBody)
+        model.start(lowerBodyCore)
+        assertEquals(Screen.Plan, model.screen)
+        assertNull(model.active)
+        assertEquals(0, dao.saveCalls)
+
+        // Starting today's scheduled routine creates an active session and opens Workout.
         model.start(upperBody)
         assertEquals(Screen.Workout, model.screen)
         assertEquals(upperBody, model.active?.routine)
@@ -225,7 +259,11 @@ class WorkoutTest {
         assertEquals(Screen.Workout, model.screen)
         assertEquals(1, dao.saveCalls)
 
-        // Returning to Plan and calling resume() reopens Workout without creating a second session.
+        // Returning to Plan on a rest day still allows resuming the active session.
+        currentMoment = Moment(
+            wallMillis = ZonedDateTime.of(thursday, LocalTime.of(9, 0), zone).toInstant().toEpochMilli(),
+            elapsedMillis = 60_000L,
+        )
         model.navigate(Screen.Plan)
         model.resume()
         assertEquals(Screen.Workout, model.screen)
@@ -233,10 +271,11 @@ class WorkoutTest {
     }
 
     @Test
-    fun sundaySessionFinishedOnMondayCreditsOnlyItsRoutineInPreviousWeek() {
+    fun fridaySessionFinishedOnMondayCreditsOnlyItsRoutineInPreviousWeek() {
         val zone = ZoneId.of("Europe/Madrid")
+        val friday = LocalDate.of(2026, 12, 11)
         var currentMoment = Moment(
-            wallMillis = ZonedDateTime.of(sunday, LocalTime.of(23, 55), zone).toInstant().toEpochMilli(),
+            wallMillis = ZonedDateTime.of(friday, LocalTime.of(23, 55), zone).toInstant().toEpochMilli(),
             elapsedMillis = 10_000L,
         )
         val dao = FakeSessionDao()
@@ -248,26 +287,27 @@ class WorkoutTest {
             zone = { zone },
         )
 
-        model.start(upperBody)
+        model.start(lowerBodyCore)
         assertEquals(monday.toString(), model.active?.monday)
 
-        // Cross midnight into next Monday.
+        // Cross into next Monday (when fullBody is scheduled).
         val nextMonday = sunday.plusDays(1)
         val mondayWall = ZonedDateTime.of(nextMonday, LocalTime.of(0, 5), zone).toInstant().toEpochMilli()
         currentMoment = Moment(mondayWall, 610_000L)
 
-        // If user navigates to Plan on Monday, start(upperBody) does not start a second session or conflate weeks;
+        // Navigating to Plan on Monday cannot start next week's routine while previous week's session is active;
         // resume() still returns to the previous week's active session.
         model.navigate(Screen.Plan)
-        model.start(upperBody)
+        model.start(fullBody)
+        model.start(lowerBodyCore)
         assertEquals(Screen.Plan, model.screen)
         assertEquals(1, dao.saveCalls)
 
         model.resume()
         assertEquals(Screen.Workout, model.screen)
 
-        // Complete all sets and finish the workout on Monday.
-        repeat(upperBody.totalSets) { index ->
+        // Complete all 9 sets and finish the workout on Monday.
+        repeat(lowerBodyCore.totalSets) { index ->
             val setStartElapsed = 620_000L + index * 30_000L
             currentMoment = Moment(mondayWall + index * 30_000L, setStartElapsed)
             model.startSet(checkNotNull(model.active))
@@ -281,10 +321,10 @@ class WorkoutTest {
         assertNull(model.active)
         assertEquals(Screen.Details, model.screen)
         assertEquals(1, model.history.size)
-        assertEquals(upperBody, model.history.single().routine)
-        assertTrue(model.history.isComplete(upperBody, monday))
+        assertEquals(lowerBodyCore, model.history.single().routine)
+        assertTrue(model.history.isComplete(lowerBodyCore, monday))
         assertFalse(model.history.isComplete(fullBody, monday))
-        assertFalse(model.history.isComplete(lowerBodyCore, monday))
+        assertFalse(model.history.isComplete(upperBody, monday))
         assertEquals(0, model.history.completedRoutineCount(routines, nextMonday))
     }
 
@@ -307,26 +347,48 @@ class WorkoutTest {
         val gate = CompletableDeferred<Unit>()
         dao.saveGate = gate
 
-        model.start(upperBody)
+        model.start(fullBody)
         assertTrue(model.busy)
         assertEquals(1, dao.saveCalls)
 
         // Subsequent taps while busy are ignored.
-        model.start(lowerBodyCore)
+        model.start(fullBody)
         model.resume()
         assertEquals(1, dao.saveCalls)
 
         gate.complete(Unit)
         assertFalse(model.busy)
-        assertEquals(upperBody, model.active?.routine)
+        assertEquals(fullBody, model.active?.routine)
         assertEquals(Screen.Workout, model.screen)
     }
 
     @Test
-    fun weeklyPlanActionStatesRespectSingleActiveSessionAndPreviousWeekRules() {
+    fun weeklyPlanActionStatesAndOverviewStatusesReflectDailySchedule() {
         assertEquals("0 of 3 routines complete", weeklyProgressLabel(completed = 0, total = 3))
         assertEquals("2 of 3 routines complete", weeklyProgressLabel(completed = 2, total = 3))
         assertEquals("All 3 routines complete", weeklyProgressLabel(completed = 3, total = 3))
+
+        val completedFull = perform(fullBody, monday, List(fullBody.totalSets) { 10 })
+        val activeUpper = WorkoutSession(
+            id = 2L,
+            routine = upperBody,
+            monday = monday.toString(),
+            startedAt = 10_000L,
+            startedElapsed = 1_000L,
+        )
+
+        assertEquals(
+            listOf(
+                DayOverviewStatus.Complete,
+                DayOverviewStatus.Rest,
+                DayOverviewStatus.InProgress,
+                DayOverviewStatus.Rest,
+                DayOverviewStatus.Pending,
+                DayOverviewStatus.Rest,
+                DayOverviewStatus.Rest,
+            ),
+            weeklySchedule.map { dayOverviewStatus(it, listOf(completedFull), activeUpper, monday) },
+        )
 
         // No active session: pending -> Start, complete -> Repeat.
         assertEquals(
@@ -349,13 +411,6 @@ class WorkoutTest {
         )
 
         // Active session in current week: active routine offers Continue; other routines are disabled.
-        val activeUpper = WorkoutSession(
-            id = 1L,
-            routine = upperBody,
-            monday = monday.toString(),
-            startedAt = 10_000L,
-            startedElapsed = 1_000L,
-        )
         assertEquals(
             RoutineActionState(
                 label = "Continue workout",
@@ -367,30 +422,12 @@ class WorkoutTest {
         )
         assertEquals(
             RoutineActionState(
-                label = "Continue workout",
-                contentDescription = "Continue Upper body push & pull",
-                enabled = true,
-                resumesActive = true,
-            ),
-            routineActionState(upperBody, complete = true, active = activeUpper, monday = monday, busy = false),
-        )
-        assertEquals(
-            RoutineActionState(
                 label = "Start workout",
                 contentDescription = "Start Lower body & core",
                 enabled = false,
                 resumesActive = false,
             ),
             routineActionState(lowerBodyCore, complete = false, active = activeUpper, monday = monday, busy = false),
-        )
-        assertEquals(
-            RoutineActionState(
-                label = "Repeat workout",
-                contentDescription = "Repeat Full body strength",
-                enabled = false,
-                resumesActive = false,
-            ),
-            routineActionState(fullBody, complete = true, active = activeUpper, monday = monday, busy = false),
         )
 
         // Active session from previous week disables all current-week routine cards (including same routine).

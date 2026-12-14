@@ -114,7 +114,8 @@ class JournalViewModel internal constructor(
     fun start(routine: Routine) {
         if (busy) return
         val started = now()
-        val monday = Instant.ofEpochMilli(started.wallMillis).atZone(zone()).toLocalDate().monday()
+        val today = Instant.ofEpochMilli(started.wallMillis).atZone(zone()).toLocalDate()
+        val monday = today.monday()
         val current = active
         if (current != null) {
             if (current.isFor(routine, monday)) {
@@ -122,6 +123,7 @@ class JournalViewModel internal constructor(
             }
             return
         }
+        if (routineFor(today.dayOfWeek)?.id != routine.id) return
         save(
             null,
             WorkoutSession(

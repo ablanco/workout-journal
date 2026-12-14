@@ -27,7 +27,10 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
+import java.time.DayOfWeek
 import java.time.LocalDate
+import java.time.format.TextStyle
+import java.util.Locale
 import kotlinx.coroutines.delay
 
 internal data class RoutineActionState(
@@ -37,12 +40,35 @@ internal data class RoutineActionState(
     val resumesActive: Boolean,
 )
 
+internal enum class DayOverviewStatus(val label: String) {
+    Rest("Rest"),
+    Pending("Pending"),
+    InProgress("In progress"),
+    Complete("Complete"),
+}
+
 internal fun weeklyProgressLabel(completed: Int, total: Int): String =
     if (total > 0 && completed == total) {
         "All $total routines complete"
     } else {
         "$completed of $total routines complete"
     }
+
+internal fun dayName(day: DayOfWeek): String = day.getDisplayName(TextStyle.FULL, Locale.ENGLISH)
+
+internal fun dayOverviewStatus(
+    planned: PlannedDay,
+    history: List<WorkoutSession>,
+    active: WorkoutSession?,
+    monday: LocalDate,
+): DayOverviewStatus {
+    val routine = planned.routine ?: return DayOverviewStatus.Rest
+    return when {
+        active?.isFor(routine, monday) == true -> DayOverviewStatus.InProgress
+        history.isComplete(routine, monday) -> DayOverviewStatus.Complete
+        else -> DayOverviewStatus.Pending
+    }
+}
 
 internal fun routineActionState(
     routine: Routine,
@@ -69,16 +95,21 @@ internal fun routineActionState(
 @Composable
 fun WeeklyPlan(model: JournalViewModel) {
     val lifecycle = LocalLifecycleOwner.current.lifecycle
-    val monday by produceState(LocalDate.now().monday(), lifecycle) {
+    val today by produceState(LocalDate.now(), lifecycle) {
         lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
             while (true) {
-                value = LocalDate.now().monday()
+                value = LocalDate.now()
                 delay(1_000)
             }
         }
     }
+    val monday = today.monday()
+    val todayRoutine = routineFor(today.dayOfWeek)
     val active = model.active
     val completedCount = model.history.completedRoutineCount(routines, monday)
+    val showSeparateActiveBanner =
+        active != null && (todayRoutine == null || !active.isFor(todayRoutine, monday))
+
     Column(
         Modifier
             .verticalScroll(rememberScrollState())
@@ -102,28 +133,46 @@ fun WeeklyPlan(model: JournalViewModel) {
             completedCount = completedCount,
             completedByRoutine = routines.map { model.history.isComplete(it, monday) },
         )
-        if (active != null) {
+        if (showSeparateActiveBanner) {
             Spacer(Modifier.height(16.dp))
             ActiveSessionBanner(
-                active = active,
+                active = checkNotNull(active),
                 monday = monday,
                 enabled = !model.busy,
                 onResume = model::resume,
             )
         }
-        routines.forEach { routine ->
-            Spacer(Modifier.height(18.dp))
+        Spacer(Modifier.height(18.dp))
+        Box(Modifier.semantics(mergeDescendants = true) { heading() }) {
+            SectionTitle("Today · ${dayName(today.dayOfWeek)}")
+        }
+        Spacer(Modifier.height(10.dp))
+        if (todayRoutine != null) {
             RoutineCard(
-                routine = routine,
-                complete = model.history.isComplete(routine, monday),
+                routine = todayRoutine,
+                complete = model.history.isComplete(todayRoutine, monday),
                 active = active,
                 monday = monday,
                 busy = model.busy,
-                onStart = { model.start(routine) },
+                onStart = { model.start(todayRoutine) },
                 onResume = model::resume,
                 onOpenGuide = model::openGuide,
             )
+        } else {
+            RestDayCard(today = today)
         }
+        Spacer(Modifier.height(22.dp))
+        Box(Modifier.semantics(mergeDescendants = true) { heading() }) {
+            SectionTitle("This week")
+        }
+        Spacer(Modifier.height(10.dp))
+        WeeklyOverviewCard(
+            schedule = weeklySchedule,
+            today = today.dayOfWeek,
+            history = model.history,
+            active = active,
+            monday = monday,
+        )
         Spacer(Modifier.height(8.dp))
     }
 }
@@ -156,6 +205,128 @@ private fun WeeklyProgressCard(
                 )
             }
         }
+    }
+}
+
+@Composable
+private fun RestDayCard(today: LocalDate) {
+    val next = nextPlannedDay(today)
+    val nextRoutine = checkNotNull(next.routine)
+    Column(Modifier.fillMaxWidth().clip(CardShape).background(Color.White)) {
+        Column(
+            Modifier
+                .fillMaxWidth()
+                .background(Pine)
+                .padding(horizontal = 20.dp, vertical = 16.dp),
+        ) {
+            Status("Rest day", Lime, Color(0xFF315649))
+            Spacer(Modifier.height(12.dp))
+            Text(
+                "Rest & recovery",
+                Modifier.semantics { heading() },
+                fontSize = 24.sp,
+                lineHeight = 29.sp,
+                color = Color.White,
+                fontWeight = FontWeight.Bold,
+                letterSpacing = (-0.5).sp,
+            )
+            Text(
+                "No workout scheduled for ${dayName(today.dayOfWeek)}.",
+                Modifier.padding(top = 6.dp),
+                color = Color(0xFFDBE8DE),
+            )
+        }
+        Column(
+            Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 20.dp, vertical = 14.dp)
+                .semantics(mergeDescendants = true) {},
+        ) {
+            Text(
+                "Next workout",
+                style = MaterialTheme.typography.labelLarge,
+                color = Muted,
+            )
+            Text(
+                "${dayName(next.day)} · ${nextRoutine.name}",
+                Modifier.padding(top = 2.dp),
+                fontWeight = FontWeight.SemiBold,
+            )
+        }
+    }
+}
+
+@Composable
+private fun WeeklyOverviewCard(
+    schedule: List<PlannedDay>,
+    today: DayOfWeek,
+    history: List<WorkoutSession>,
+    active: WorkoutSession?,
+    monday: LocalDate,
+) {
+    Column(Modifier.fillMaxWidth().clip(CardShape).background(Color.White)) {
+        schedule.forEachIndexed { index, planned ->
+            if (index > 0) HorizontalDivider(Modifier.padding(horizontal = 16.dp))
+            val isToday = planned.day == today
+            val status = dayOverviewStatus(planned, history, active, monday)
+            val rowBackground = if (isToday) Color(0xFFF1F6E8) else Color.White
+            Column(
+                Modifier
+                    .fillMaxWidth()
+                    .background(rowBackground)
+                    .padding(horizontal = 16.dp, vertical = 12.dp)
+                    .semantics(mergeDescendants = true) {},
+            ) {
+                FlowRow(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        Text(
+                            dayName(planned.day),
+                            fontWeight = if (isToday) FontWeight.Bold else FontWeight.SemiBold,
+                            color = if (isToday) Pine else Ink,
+                        )
+                        if (isToday) {
+                            Text(
+                                "Today",
+                                Modifier
+                                    .background(Lime, CircleShape)
+                                    .padding(horizontal = 8.dp, vertical = 2.dp),
+                                color = Ink,
+                                style = MaterialTheme.typography.labelLarge,
+                                fontWeight = FontWeight.SemiBold,
+                            )
+                        }
+                    }
+                    OverviewStatusBadge(status)
+                }
+                Text(
+                    planned.routine?.name ?: "Rest day",
+                    Modifier.padding(top = 4.dp),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = if (planned.routine != null) Ink else Muted,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun OverviewStatusBadge(status: DayOverviewStatus) {
+    when (status) {
+        DayOverviewStatus.Complete -> Status(status.label, Pine, Color(0xFFE6F4CE))
+        DayOverviewStatus.InProgress -> Status(status.label, Pine, Color(0xFFDCEFEA))
+        DayOverviewStatus.Pending -> Status(status.label, Color(0xFF7B4B12), Color(0xFFFFEDDB))
+        DayOverviewStatus.Rest -> Text(
+            status.label,
+            style = MaterialTheme.typography.labelLarge,
+            color = Muted,
+        )
     }
 }
 

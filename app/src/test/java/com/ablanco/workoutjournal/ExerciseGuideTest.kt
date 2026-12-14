@@ -133,7 +133,10 @@ class ExerciseGuideTest {
                 """{"name":"Glute bridge","equipment":"Exercise mat","sets":2,"target":12}]}"""
 
         val restored = SessionConverters().readRoutine(legacyRoutineJson)
-        assertEquals(fullBody, restored)
+        assertEquals("full-body", restored.id)
+        assertEquals("Full body strength", restored.name)
+        assertEquals(6, restored.totalSets)
+        assertEquals(listOf(2, 2, 2), restored.exercises.map { it.sets })
         assertTrue(restored.exercises.all { it.guide() != null })
     }
 
@@ -175,10 +178,18 @@ class ExerciseGuideTest {
         assertEquals(14_000L, confirming.timer!!.elapsed(60_000L))
         assertEquals(59_000L, confirming.elapsed(60_000L))
 
-        val confirmed = confirming.confirm(10)
-        assertEquals(2, confirmed.sets.size)
-        assertEquals("Dumbbell floor press", confirmed.current?.exercise?.name)
-        assertEquals("Dumbbell floor press", confirmed.current?.exercise?.guide()?.exerciseName)
+        val afterSecondSet = confirming.confirm(10)
+        assertEquals(2, afterSecondSet.sets.size)
+        assertEquals("Goblet squat", afterSecondSet.current?.exercise?.name)
+        assertEquals(3, afterSecondSet.current?.number)
+
+        val afterThirdSet = afterSecondSet
+            .startSet(Moment(170_000L, 71_000L))
+            .finishSet(85_000L)
+            .confirm(10)
+        assertEquals(3, afterThirdSet.sets.size)
+        assertEquals("Dumbbell floor press", afterThirdSet.current?.exercise?.name)
+        assertEquals("Dumbbell floor press", afterThirdSet.current?.exercise?.guide()?.exerciseName)
     }
 
     @Test
