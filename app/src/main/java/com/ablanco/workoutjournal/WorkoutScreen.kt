@@ -55,6 +55,7 @@ fun Workout(session: WorkoutSession, model: JournalViewModel) {
             Spacer(Modifier.height(12.dp))
             OutlinedButton(
                 onClick = { model.openGuide(current.exercise) },
+                enabled = !model.busy,
                 modifier = Modifier.heightIn(min = 48.dp),
                 shape = RoundedCornerShape(14.dp),
                 border = BorderStroke(1.dp, Line),

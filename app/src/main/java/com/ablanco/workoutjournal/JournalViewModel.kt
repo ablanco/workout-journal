@@ -5,12 +5,19 @@ import android.os.SystemClock
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
-import androidx.lifecycle.AndroidViewModel
+import androidx.lifecycle.SavedStateHandle
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.ViewModelProvider
+import androidx.lifecycle.ViewModelProvider.AndroidViewModelFactory.Companion.APPLICATION_KEY
+import androidx.lifecycle.createSavedStateHandle
 import androidx.lifecycle.viewModelScope
+import androidx.lifecycle.viewmodel.initializer
+import androidx.lifecycle.viewmodel.viewModelFactory
 import androidx.room.Room
 import java.time.Instant
 import java.time.ZoneId
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 
 class JournalApp : Application() {
@@ -21,8 +28,12 @@ class JournalApp : Application() {
 
 enum class Screen { Plan, Workout, History, Details }
 
-class JournalViewModel(app: Application) : AndroidViewModel(app) {
-    private val dao = (app as JournalApp).database.sessions()
+class JournalViewModel internal constructor(
+    private val dao: SessionDao,
+    private val savedState: SavedStateHandle,
+    private val scope: CoroutineScope? = null,
+    autoLoad: Boolean = true,
+) : ViewModel() {
     var active by mutableStateOf<WorkoutSession?>(null)
         private set
     var history by mutableStateOf<List<WorkoutSession>>(emptyList())
@@ -31,7 +42,7 @@ class JournalViewModel(app: Application) : AndroidViewModel(app) {
         private set
     var selected by mutableStateOf<WorkoutSession?>(null)
         private set
-    var guide by mutableStateOf<ExerciseGuide?>(null)
+    var guide by mutableStateOf(savedState.get<String>(GUIDE_STATE_KEY)?.let(::exerciseGuide))
         private set
     var loaded by mutableStateOf(false)
         private set
@@ -41,7 +52,10 @@ class JournalViewModel(app: Application) : AndroidViewModel(app) {
         private set
 
     init {
-        reload()
+        if (guide == null && savedState.contains(GUIDE_STATE_KEY)) {
+            savedState.remove<String>(GUIDE_STATE_KEY)
+        }
+        if (autoLoad) reload()
     }
 
     fun reload() = runOperation { loadSessions() }
@@ -54,23 +68,38 @@ class JournalViewModel(app: Application) : AndroidViewModel(app) {
         loaded = true
     }
 
+    private fun updateGuide(next: ExerciseGuide?) {
+        guide = next
+        if (next == null) {
+            savedState.remove<String>(GUIDE_STATE_KEY)
+        } else {
+            savedState[GUIDE_STATE_KEY] = next.exerciseName
+        }
+    }
+
     fun navigate(destination: Screen) {
         if (!busy) {
-            guide = null
+            updateGuide(null)
             screen = destination
         }
     }
 
     fun openGuide(exercise: Exercise) {
-        guide = exercise.guide()
+        if (busy) return
+        updateGuide(exercise.guide())
     }
 
     fun closeGuide() {
-        guide = null
+        updateGuide(null)
     }
 
     fun showDetails(session: WorkoutSession) {
-        guide = null
+        if (busy) return
+        openDetails(session)
+    }
+
+    private fun openDetails(session: WorkoutSession) {
+        updateGuide(null)
         selected = session
         screen = Screen.Details
     }
@@ -98,6 +127,7 @@ class JournalViewModel(app: Application) : AndroidViewModel(app) {
     fun finish(session: WorkoutSession) = save(session, session.finish(SystemClock.elapsedRealtime()))
 
     private fun save(previous: WorkoutSession?, next: WorkoutSession) = runOperation {
+        updateGuide(null)
         val saved = dao.save(previous, next)
         when {
             saved == null -> loadSessions()
@@ -108,7 +138,7 @@ class JournalViewModel(app: Application) : AndroidViewModel(app) {
             else -> {
                 active = null
                 history = listOf(saved) + history
-                showDetails(saved)
+                openDetails(saved)
             }
         }
     }
@@ -117,7 +147,7 @@ class JournalViewModel(app: Application) : AndroidViewModel(app) {
         if (busy) return
         busy = true
         error = false
-        viewModelScope.launch {
+        (scope ?: viewModelScope).launch {
             try {
                 operation()
             } catch (cancelled: CancellationException) {
@@ -133,5 +163,19 @@ class JournalViewModel(app: Application) : AndroidViewModel(app) {
 
     fun dismissError() {
         error = false
+    }
+
+    companion object {
+        internal const val GUIDE_STATE_KEY = "open_guide_exercise"
+
+        val Factory: ViewModelProvider.Factory = viewModelFactory {
+            initializer {
+                val app = this[APPLICATION_KEY] as JournalApp
+                JournalViewModel(
+                    dao = app.database.sessions(),
+                    savedState = createSavedStateHandle(),
+                )
+            }
+        }
     }
 }

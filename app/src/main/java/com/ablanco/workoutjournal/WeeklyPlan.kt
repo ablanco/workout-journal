@@ -95,26 +95,42 @@ fun WeeklyPlan(model: JournalViewModel) {
         Column(Modifier.fillMaxWidth().clip(CardShape).background(Color.White)) {
             fullBody.exercises.forEachIndexed { index, exercise ->
                 if (index > 0) HorizontalDivider(Modifier.padding(horizontal = 16.dp))
-                ExerciseRow(exercise, index) { model.openGuide(exercise) }
+                ExerciseRow(exercise, index, enabled = !model.busy) { model.openGuide(exercise) }
             }
         }
     }
 }
 
 @Composable
-private fun ExerciseRow(exercise: Exercise, index: Int, onOpenGuide: () -> Unit) {
-    val (illustration, tint) = when (index) {
-        0 -> EquipmentArt.Dumbbell to Color(0xFFE6F4CE)
-        1 -> EquipmentArt.Pair to Color(0xFFDCEFEA)
-        else -> EquipmentArt.Mat to Color(0xFFFFEDDB)
+private fun ExerciseRow(
+    exercise: Exercise,
+    index: Int,
+    enabled: Boolean,
+    onOpenGuide: () -> Unit,
+) {
+    val guide = exercise.guide()
+    val illustration = when (index) {
+        0 -> EquipmentArt.Dumbbell
+        1 -> EquipmentArt.Pair
+        else -> EquipmentArt.Mat
     }
-    val hasGuide = exercise.guide() != null
+    val tint = guide?.let { guideIllustrationTint(it.art) } ?: when (index) {
+        0 -> SquatTint
+        1 -> PressTint
+        else -> BridgeTint
+    }
+    val hasGuide = guide != null
     val rowModifier = Modifier
         .fillMaxWidth()
         .heightIn(min = 64.dp)
         .then(
             if (hasGuide) {
-                Modifier.clickable(role = Role.Button, onClickLabel = "Open exercise guide", onClick = onOpenGuide)
+                Modifier.clickable(
+                    enabled = enabled,
+                    role = Role.Button,
+                    onClickLabel = "Open exercise guide",
+                    onClick = onOpenGuide,
+                )
             } else {
                 Modifier
             },

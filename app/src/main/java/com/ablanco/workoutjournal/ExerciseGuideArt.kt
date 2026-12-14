@@ -24,20 +24,15 @@ private val FigureNear = Pine
 private val FigureFar = Color(0xFF477265)
 private val GroundLine = Color(0x2A163E34)
 private val MotionAccent = Color(0xFF4E8635)
-private val MatTop = Color(0xFFFFCF85)
-private val MatMid = Color(0xFFFBA151)
-private val MatShadow = Color(0xFFA64722)
-private val PlateLight = Color(0xFFD5FA83)
-private val PlateMid = Color(0xFF93CA54)
-private val PlateDark = Color(0xFF508439)
-private val PlateOutline = Color(0xFF0D302A)
-private val SteelLight = Color(0xFFDCEAE1)
-private val SteelDark = Color(0xFF8DAFA3)
+
+internal val SquatTint = Color(0xFFE6F4CE)
+internal val PressTint = Color(0xFFDCEFEA)
+internal val BridgeTint = Color(0xFFFFEDDB)
 
 fun guideIllustrationTint(art: ExerciseArt): Color = when (art) {
-    ExerciseArt.GobletSquat -> Color(0xFFE6F4CE)
-    ExerciseArt.DumbbellFloorPress -> Color(0xFFDCEFEA)
-    ExerciseArt.GluteBridge -> Color(0xFFFFEDDB)
+    ExerciseArt.GobletSquat -> SquatTint
+    ExerciseArt.DumbbellFloorPress -> PressTint
+    ExerciseArt.GluteBridge -> BridgeTint
 }
 
 @Composable
@@ -209,18 +204,40 @@ private fun DrawScope.gobletSquatMovement() {
     limb(listOf(Offset(76f, 51f), Offset(83f, 66f), Offset(93f, 53f)), 6f, FigureNear)
 }
 
+private fun DrawScope.supineBody(offsetX: Float = 0f) {
+    // Far leg
+    limb(
+        listOf(
+            Offset(84f + offsetX, 81f),
+            Offset(106f + offsetX, 58f),
+            Offset(122f + offsetX, 85f),
+            Offset(130f + offsetX, 85f),
+        ),
+        7.5f,
+        FigureFar,
+    )
+    // Torso & head
+    limb(listOf(Offset(48f + offsetX, 81f), Offset(82f + offsetX, 82f)), 12f, FigureNear)
+    drawCircle(FigureNear, radius = 8f, center = Offset(34f + offsetX, 79f))
+    // Near leg
+    limb(
+        listOf(
+            Offset(81f + offsetX, 82f),
+            Offset(101f + offsetX, 59f),
+            Offset(116f + offsetX, 85f),
+            Offset(125f + offsetX, 85f),
+        ),
+        8f,
+        FigureNear,
+    )
+}
+
 private fun DrawScope.floorPressStart() {
     flatMat()
     // Far arm & dumbbell resting on floor
     limb(listOf(Offset(52f, 81f), Offset(58f, 84f), Offset(60f, 61f)), 5.5f, FigureFar)
     endOnDumbbell(Offset(60f, 58f), muted = true)
-    // Far leg
-    limb(listOf(Offset(84f, 81f), Offset(106f, 58f), Offset(122f, 85f), Offset(130f, 85f)), 7.5f, FigureFar)
-    // Torso & head
-    limb(listOf(Offset(48f, 81f), Offset(82f, 82f)), 12f, FigureNear)
-    drawCircle(FigureNear, radius = 8f, center = Offset(34f, 79f))
-    // Near leg
-    limb(listOf(Offset(81f, 82f), Offset(101f, 59f), Offset(116f, 85f), Offset(125f, 85f)), 8f, FigureNear)
+    supineBody()
     // Near arm: upper arm on floor, forearm vertical
     limb(listOf(Offset(48f, 82f), Offset(53f, 85f), Offset(54f, 64f)), 6f, FigureNear)
     endOnDumbbell(Offset(54f, 61f))
@@ -233,13 +250,7 @@ private fun DrawScope.floorPressMovement() {
     // Far extended arm & dumbbell
     limb(listOf(Offset(52f, 81f), Offset(57f, 35f)), 5.5f, FigureFar)
     endOnDumbbell(Offset(57f, 32f), muted = true)
-    // Far leg
-    limb(listOf(Offset(84f, 81f), Offset(106f, 58f), Offset(122f, 85f), Offset(130f, 85f)), 7.5f, FigureFar)
-    // Torso & head
-    limb(listOf(Offset(48f, 81f), Offset(82f, 82f)), 12f, FigureNear)
-    drawCircle(FigureNear, radius = 8f, center = Offset(34f, 79f))
-    // Near leg
-    limb(listOf(Offset(81f, 82f), Offset(101f, 59f), Offset(116f, 85f), Offset(125f, 85f)), 8f, FigureNear)
+    supineBody()
     // Near extended arm & dumbbell
     limb(listOf(Offset(48f, 82f), Offset(51f, 38f)), 6f, FigureNear)
     endOnDumbbell(Offset(51f, 35f))
@@ -247,13 +258,7 @@ private fun DrawScope.floorPressMovement() {
 
 private fun DrawScope.gluteBridgeStart() {
     flatMat()
-    // Far leg
-    limb(listOf(Offset(83f, 81f), Offset(105f, 58f), Offset(121f, 85f), Offset(129f, 85f)), 7.5f, FigureFar)
-    // Torso & head flat on mat
-    limb(listOf(Offset(47f, 81f), Offset(81f, 82f)), 12f, FigureNear)
-    drawCircle(FigureNear, radius = 8f, center = Offset(33f, 79f))
-    // Near leg
-    limb(listOf(Offset(80f, 82f), Offset(100f, 59f), Offset(115f, 85f), Offset(124f, 85f)), 8f, FigureNear)
+    supineBody(offsetX = -1f)
     // Arm flat along mat
     limb(listOf(Offset(48f, 85f), Offset(79f, 86f)), 5.5f, FigureFar)
 }
@@ -269,8 +274,6 @@ private fun DrawScope.gluteBridgeMovement() {
         cap = StrokeCap.Round,
         pathEffect = PathEffect.dashPathEffect(floatArrayOf(5f, 5f)),
     )
-    // Upward hip-drive arrow
-    arrow(start = Offset(77f, 86f), end = Offset(77f, 72f))
     // Far leg
     limb(listOf(Offset(78f, 66f), Offset(106f, 52f), Offset(118f, 85f), Offset(126f, 85f)), 7.5f, FigureFar)
     // Lifted torso & grounded head
@@ -280,4 +283,6 @@ private fun DrawScope.gluteBridgeMovement() {
     limb(listOf(Offset(75f, 67f), Offset(101f, 53f), Offset(112f, 85f), Offset(121f, 85f)), 8f, FigureNear)
     // Arm stays grounded on mat
     limb(listOf(Offset(48f, 85f), Offset(80f, 86f)), 5.5f, FigureFar)
+    // Upward hip-drive arrow drawn after the figure in open space above the raised hips
+    arrow(start = Offset(75f, 48f), end = Offset(75f, 20f))
 }

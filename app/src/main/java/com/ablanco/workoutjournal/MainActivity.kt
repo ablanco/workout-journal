@@ -38,7 +38,7 @@ val Line = Color(0xFFE0E6DD)
 val CardShape = RoundedCornerShape(24.dp)
 
 class MainActivity : ComponentActivity() {
-    private val journal by viewModels<JournalViewModel>()
+    private val journal by viewModels<JournalViewModel> { JournalViewModel.Factory }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)

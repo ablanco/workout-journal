@@ -60,9 +60,8 @@ fun ExerciseGuideScreen(guide: ExerciseGuide, backLabel: String, onBack: () -> U
             title = "Starting position",
             art = guide.art,
             step = GuideStep.Start,
+            phase = guide.startingPosition,
             tint = tint,
-            illustrationDescription = guide.startIllustrationDescription,
-            steps = guide.startingPosition,
             numbered = false,
         )
 
@@ -72,9 +71,8 @@ fun ExerciseGuideScreen(guide: ExerciseGuide, backLabel: String, onBack: () -> U
             title = "Movement",
             art = guide.art,
             step = GuideStep.Movement,
+            phase = guide.movement,
             tint = tint,
-            illustrationDescription = guide.movementIllustrationDescription,
-            steps = guide.movement,
             numbered = true,
         )
 
@@ -86,7 +84,7 @@ fun ExerciseGuideScreen(guide: ExerciseGuide, backLabel: String, onBack: () -> U
                     .background(Color.White, CardShape)
                     .padding(20.dp),
             ) {
-                Box(Modifier.semantics { heading() }) {
+                Box(Modifier.semantics(mergeDescendants = true) { heading() }) {
                     SectionTitle("Form cues")
                 }
                 Spacer(Modifier.height(12.dp))
@@ -156,9 +154,8 @@ private fun GuideStepCard(
     title: String,
     art: ExerciseArt,
     step: GuideStep,
+    phase: GuidePhase,
     tint: Color,
-    illustrationDescription: String,
-    steps: List<String>,
     numbered: Boolean,
 ) {
     Column(
@@ -168,7 +165,7 @@ private fun GuideStepCard(
             .padding(20.dp),
     ) {
         Row(
-            Modifier.semantics { heading() },
+            Modifier.semantics(mergeDescendants = true) { heading() },
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Box(
@@ -202,11 +199,11 @@ private fun GuideStepCard(
                 modifier = Modifier
                     .fillMaxWidth()
                     .aspectRatio(16f / 11f)
-                    .semantics { contentDescription = illustrationDescription },
+                    .semantics { contentDescription = phase.illustrationDescription },
             )
         }
         Spacer(Modifier.height(14.dp))
-        steps.forEachIndexed { index, instruction ->
+        phase.instructions.forEachIndexed { index, instruction ->
             if (index > 0) Spacer(Modifier.height(8.dp))
             InstructionItem(if (numbered) "${index + 1}." else "•", instruction)
         }
@@ -227,6 +224,9 @@ private fun InstructionItem(marker: String, text: String) {
         Text(text, Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
     }
 }
+
+fun guideBackLabel(screen: Screen, hasActiveSession: Boolean): String =
+    if (screen == Screen.Workout && hasActiveSession) "Workout" else "Weekly plan"
 
 internal fun openExternalVideo(context: Context, url: String): Boolean {
     val trimmed = url.trim()

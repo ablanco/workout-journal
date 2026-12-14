@@ -1,6 +1,10 @@
 package com.ablanco.workoutjournal
 
+import androidx.lifecycle.SavedStateHandle
 import java.time.LocalDate
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 import org.junit.Assert.*
 import org.junit.Test
 
@@ -19,15 +23,24 @@ class ExerciseGuideTest {
             assertEquals(exercise.name, guide.exerciseName)
             assertEquals(exercise.equipment, guide.equipment)
             assertTrue(guide.summary.isNotBlank())
-            assertTrue("Expected starting position steps for ${exercise.name}", guide.startingPosition.isNotEmpty())
-            assertTrue(guide.startingPosition.all { it.isNotBlank() })
-            assertTrue("Expected movement steps for ${exercise.name}", guide.movement.isNotEmpty())
-            assertTrue(guide.movement.all { it.isNotBlank() })
+            assertTrue(
+                "Expected starting position instructions for ${exercise.name}",
+                guide.startingPosition.instructions.isNotEmpty(),
+            )
+            assertTrue(guide.startingPosition.instructions.all { it.isNotBlank() })
+            assertTrue(
+                "Expected movement instructions for ${exercise.name}",
+                guide.movement.instructions.isNotEmpty(),
+            )
+            assertTrue(guide.movement.instructions.all { it.isNotBlank() })
             assertTrue("Expected form cues for ${exercise.name}", guide.cues.isNotEmpty())
             assertTrue(guide.cues.all { it.isNotBlank() })
-            assertTrue(guide.startIllustrationDescription.isNotBlank())
-            assertTrue(guide.movementIllustrationDescription.isNotBlank())
-            assertNotEquals(guide.startIllustrationDescription, guide.movementIllustrationDescription)
+            assertTrue(guide.startingPosition.illustrationDescription.isNotBlank())
+            assertTrue(guide.movement.illustrationDescription.isNotBlank())
+            assertNotEquals(
+                guide.startingPosition.illustrationDescription,
+                guide.movement.illustrationDescription,
+            )
         }
     }
 
@@ -61,10 +74,10 @@ class ExerciseGuideTest {
         val base = checkNotNull(exerciseGuide("Glute bridge"))
         val offlineOnly = base.copy(video = null)
         assertNull(offlineOnly.video)
-        assertTrue(offlineOnly.startingPosition.isNotEmpty())
-        assertTrue(offlineOnly.movement.isNotEmpty())
-        assertTrue(offlineOnly.startIllustrationDescription.isNotBlank())
-        assertTrue(offlineOnly.movementIllustrationDescription.isNotBlank())
+        assertTrue(offlineOnly.startingPosition.instructions.isNotEmpty())
+        assertTrue(offlineOnly.movement.instructions.isNotEmpty())
+        assertTrue(offlineOnly.startingPosition.illustrationDescription.isNotBlank())
+        assertTrue(offlineOnly.movement.illustrationDescription.isNotBlank())
     }
 
     @Test
@@ -133,5 +146,126 @@ class ExerciseGuideTest {
         assertEquals(2, confirmed.sets.size)
         assertEquals("Dumbbell floor press", confirmed.current?.exercise?.name)
         assertEquals("Dumbbell floor press", confirmed.current?.exercise?.guide()?.exerciseName)
+    }
+
+    @Test
+    fun openGuideIsIgnoredWhileBusyAndDoesNotLeaveStaleGuideBehindSessionTransition() {
+        val monday = LocalDate.of(2026, 12, 7).toString()
+        val confirming = WorkoutSession(
+            id = 1L,
+            routine = fullBody,
+            monday = monday,
+            startedAt = 100_000L,
+            startedElapsed = 1_000L,
+        ).startSet(Moment(102_000L, 3_000L)).finishSet(15_000L)
+
+        val dao = FakeSessionDao(listOf(confirming))
+        val savedState = SavedStateHandle()
+        val model = JournalViewModel(
+            dao = dao,
+            savedState = savedState,
+            scope = CoroutineScope(Dispatchers.Unconfined),
+        )
+        assertFalse(model.busy)
+        assertEquals(Screen.Workout, model.screen)
+
+        val saveGate = CompletableDeferred<Unit>()
+        dao.saveGate = saveGate
+
+        model.confirm(confirming, 10)
+        assertTrue(model.busy)
+
+        model.openGuide(fullBody.exercises.first())
+        assertNull(model.guide)
+        assertNull(savedState.get<String>(JournalViewModel.GUIDE_STATE_KEY))
+
+        saveGate.complete(Unit)
+        assertFalse(model.busy)
+        assertNull(model.guide)
+        assertEquals(1, model.active?.sets?.size)
+        assertEquals(Screen.Workout, model.screen)
+    }
+
+    @Test
+    fun openGuideSurvivesProcessDeathViaSavedStateHandleWithoutAffectingActiveSession() {
+        val monday = LocalDate.of(2026, 12, 7).toString()
+        val runningSession = WorkoutSession(
+            id = 7L,
+            routine = fullBody,
+            monday = monday,
+            startedAt = 100_000L,
+            startedElapsed = 1_000L,
+        )
+            .startSet(Moment(102_000L, 3_000L))
+            .finishSet(15_000L)
+            .confirm(10)
+            .startSet(Moment(120_000L, 21_000L))
+
+        val initialState = SavedStateHandle()
+        val initialModel = JournalViewModel(
+            dao = FakeSessionDao(listOf(runningSession)),
+            savedState = initialState,
+            scope = CoroutineScope(Dispatchers.Unconfined),
+        )
+        initialModel.openGuide(fullBody.exercises.first())
+        assertEquals("Goblet squat", initialModel.guide?.exerciseName)
+        val persistedKey = initialState.get<String>(JournalViewModel.GUIDE_STATE_KEY)
+        assertEquals("Goblet squat", persistedKey)
+
+        // Recreate ViewModel from persisted SavedStateHandle key (simulating process death).
+        val restoredState = SavedStateHandle(mapOf(JournalViewModel.GUIDE_STATE_KEY to persistedKey))
+        val restoredModel = JournalViewModel(
+            dao = FakeSessionDao(listOf(runningSession)),
+            savedState = restoredState,
+            scope = CoroutineScope(Dispatchers.Unconfined),
+        )
+        assertTrue(restoredModel.loaded)
+        assertEquals("Goblet squat", restoredModel.guide?.exerciseName)
+        assertEquals(runningSession, restoredModel.active)
+        assertEquals(Screen.Workout, restoredModel.screen)
+        assertEquals("Workout", guideBackLabel(restoredModel.screen, restoredModel.active != null))
+
+        restoredModel.closeGuide()
+        assertNull(restoredModel.guide)
+        assertFalse(restoredState.contains(JournalViewModel.GUIDE_STATE_KEY))
+    }
+
+    @Test
+    fun unknownPersistedGuideKeyIsClearedGracefullyOnRestore() {
+        val staleState = SavedStateHandle(mapOf(JournalViewModel.GUIDE_STATE_KEY to "Removed exercise"))
+        val model = JournalViewModel(
+            dao = FakeSessionDao(),
+            savedState = staleState,
+            scope = CoroutineScope(Dispatchers.Unconfined),
+        )
+        assertNull(model.guide)
+        assertFalse(staleState.contains(JournalViewModel.GUIDE_STATE_KEY))
+    }
+
+    private class FakeSessionDao(
+        initialSessions: List<WorkoutSession> = emptyList(),
+    ) : SessionDao() {
+        private val stored = initialSessions.toMutableList()
+        var saveGate: CompletableDeferred<Unit>? = null
+
+        override suspend fun sessions(): List<WorkoutSession> = stored.toList()
+
+        override suspend fun active(): WorkoutSession? = stored.firstOrNull { it.duration == null }
+
+        override suspend fun insert(session: WorkoutSession): Long {
+            val id = (stored.maxOfOrNull { it.id } ?: 0L) + 1L
+            stored.add(0, session.copy(id = id))
+            return id
+        }
+
+        override suspend fun update(session: WorkoutSession) {
+            val index = stored.indexOfFirst { it.id == session.id }
+            if (index >= 0) stored[index] = session
+        }
+
+        override suspend fun save(previous: WorkoutSession?, next: WorkoutSession): WorkoutSession? {
+            saveGate?.await()
+            return super.save(previous, next)
+        }
     }
 }
