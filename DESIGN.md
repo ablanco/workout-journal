@@ -4,7 +4,7 @@ Workout Journal is a native Android app for following a weekly exercise plan at 
 
 ## First milestone
 
-- Build an APK for personal installation with one predefined routine using dumbbells and an exercise mat. The user can open it from the weekly plan, time its sets, save the session, and reopen it in history.
+- Build an APK for personal installation with Android 17 (API 37) as the minimum and target version. Include one predefined routine using dumbbells and an exercise mat. The user can open it from the weekly plan, time its sets, save the session, and reopen it in history.
 - Add weight tracking, the full routine catalog, reminders, charts, and exercise guides in later milestones.
 - Store workout data on the device for a single user. Planning, tracking, and history work offline. YouTube links open externally.
 

@@ -1,0 +1,52 @@
+package com.ablanco.workoutjournal
+
+import androidx.room.Dao
+import androidx.room.Database
+import androidx.room.Insert
+import androidx.room.Query
+import androidx.room.RoomDatabase
+import androidx.room.Transaction
+import androidx.room.TypeConverter
+import androidx.room.TypeConverters
+import androidx.room.Update
+import kotlinx.serialization.json.Json
+
+// Keep the prescription with the workout so edits to the catalog cannot change old sessions.
+class SessionConverters {
+    @TypeConverter fun routineJson(value: Routine) = Json.encodeToString(value)
+    @TypeConverter fun readRoutine(value: String) = Json.decodeFromString<Routine>(value)
+    @TypeConverter fun setsJson(value: List<LoggedSet>) = Json.encodeToString(value)
+    @TypeConverter fun readSets(value: String) = Json.decodeFromString<List<LoggedSet>>(value)
+    @TypeConverter fun timerJson(value: SetTimer) = Json.encodeToString(value)
+    @TypeConverter fun readTimer(value: String) = Json.decodeFromString<SetTimer>(value)
+}
+
+@Dao
+abstract class SessionDao {
+    @Query("SELECT * FROM sessions ORDER BY id DESC")
+    abstract suspend fun sessions(): List<WorkoutSession>
+
+    @Query("SELECT * FROM sessions WHERE duration IS NULL LIMIT 1")
+    protected abstract suspend fun active(): WorkoutSession?
+
+    @Insert
+    protected abstract suspend fun insert(session: WorkoutSession): Long
+
+    @Update
+    protected abstract suspend fun update(session: WorkoutSession)
+
+    // Serialize starts and reject stale taps. Weekly credit is derived from the finished row.
+    @Transaction
+    open suspend fun save(previous: WorkoutSession?, next: WorkoutSession): WorkoutSession? {
+        if (active() != previous) return null
+        if (previous == null) return next.copy(id = insert(next))
+        update(next)
+        return next
+    }
+}
+
+@Database(entities = [WorkoutSession::class], version = 1)
+@TypeConverters(SessionConverters::class)
+abstract class JournalDatabase : RoomDatabase() {
+    abstract fun sessions(): SessionDao
+}
