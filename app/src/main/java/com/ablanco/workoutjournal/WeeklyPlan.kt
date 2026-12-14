@@ -9,9 +9,12 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material.icons.filled.KeyboardArrowDown
+import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -21,6 +24,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -55,6 +59,16 @@ internal fun weeklyProgressLabel(completed: Int, total: Int): String =
     }
 
 internal fun dayName(day: DayOfWeek): String = day.getDisplayName(TextStyle.FULL, Locale.ENGLISH)
+
+internal fun canPreviewDay(planned: PlannedDay, today: DayOfWeek): Boolean =
+    planned.routine != null && planned.day != today
+
+internal fun togglePreviewDay(current: DayOfWeek?, planned: PlannedDay, today: DayOfWeek): DayOfWeek? =
+    when {
+        !canPreviewDay(planned, today) -> current
+        current == planned.day -> null
+        else -> planned.day
+    }
 
 internal fun dayOverviewStatus(
     planned: PlannedDay,
@@ -109,6 +123,10 @@ fun WeeklyPlan(model: JournalViewModel) {
     val completedCount = model.history.completedRoutineCount(routines, monday)
     val showSeparateActiveBanner =
         active != null && (todayRoutine == null || !active.isFor(todayRoutine, monday))
+    var previewDayName by rememberSaveable { mutableStateOf<String?>(null) }
+    val previewDay = previewDayName
+        ?.let { runCatching { DayOfWeek.valueOf(it) }.getOrNull() }
+        ?.takeIf { it != today.dayOfWeek && routineFor(it) != null }
 
     Column(
         Modifier
@@ -169,9 +187,15 @@ fun WeeklyPlan(model: JournalViewModel) {
         WeeklyOverviewCard(
             schedule = weeklySchedule,
             today = today.dayOfWeek,
+            previewDay = previewDay,
             history = model.history,
             active = active,
             monday = monday,
+            busy = model.busy,
+            onTogglePreview = { planned ->
+                previewDayName = togglePreviewDay(previewDay, planned, today.dayOfWeek)?.name
+            },
+            onOpenGuide = model::openGuide,
         )
         Spacer(Modifier.height(8.dp))
     }
@@ -260,23 +284,47 @@ private fun RestDayCard(today: LocalDate) {
 private fun WeeklyOverviewCard(
     schedule: List<PlannedDay>,
     today: DayOfWeek,
+    previewDay: DayOfWeek?,
     history: List<WorkoutSession>,
     active: WorkoutSession?,
     monday: LocalDate,
+    busy: Boolean,
+    onTogglePreview: (PlannedDay) -> Unit,
+    onOpenGuide: (Exercise) -> Unit,
 ) {
     Column(Modifier.fillMaxWidth().clip(CardShape).background(Color.White)) {
         schedule.forEachIndexed { index, planned ->
             if (index > 0) HorizontalDivider(Modifier.padding(horizontal = 16.dp))
             val isToday = planned.day == today
+            val canPreview = canPreviewDay(planned, today)
+            val expanded = canPreview && previewDay == planned.day
             val status = dayOverviewStatus(planned, history, active, monday)
-            val rowBackground = if (isToday) Color(0xFFF1F6E8) else Color.White
-            Column(
-                Modifier
-                    .fillMaxWidth()
-                    .background(rowBackground)
-                    .padding(horizontal = 16.dp, vertical = 12.dp)
-                    .semantics(mergeDescendants = true) {},
-            ) {
+            val rowBackground = when {
+                isToday -> Color(0xFFF1F6E8)
+                expanded -> Color(0xFFF6F8F2)
+                else -> Color.White
+            }
+            val headerModifier = Modifier
+                .fillMaxWidth()
+                .heightIn(min = 56.dp)
+                .background(rowBackground)
+                .then(
+                    if (canPreview) {
+                        Modifier
+                            .clickable(
+                                enabled = !busy,
+                                role = Role.Button,
+                                onClickLabel = if (expanded) "Hide routine details" else "Show routine details",
+                            ) { onTogglePreview(planned) }
+                            .semantics(mergeDescendants = true) {
+                                stateDescription = if (expanded) "Expanded" else "Collapsed"
+                            }
+                    } else {
+                        Modifier.semantics(mergeDescendants = true) {}
+                    },
+                )
+                .padding(horizontal = 16.dp, vertical = 12.dp)
+            Column(headerModifier) {
                 FlowRow(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
@@ -288,8 +336,8 @@ private fun WeeklyOverviewCard(
                     ) {
                         Text(
                             dayName(planned.day),
-                            fontWeight = if (isToday) FontWeight.Bold else FontWeight.SemiBold,
-                            color = if (isToday) Pine else Ink,
+                            fontWeight = if (isToday || expanded) FontWeight.Bold else FontWeight.SemiBold,
+                            color = if (isToday || expanded) Pine else Ink,
                         )
                         if (isToday) {
                             Text(
@@ -305,12 +353,41 @@ private fun WeeklyOverviewCard(
                     }
                     OverviewStatusBadge(status)
                 }
-                Text(
-                    planned.routine?.name ?: "Rest day",
-                    Modifier.padding(top = 4.dp),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = if (planned.routine != null) Ink else Muted,
-                )
+                Row(
+                    Modifier.fillMaxWidth().padding(top = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        planned.routine?.name ?: "Rest day",
+                        Modifier.weight(1f),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = if (planned.routine != null) Ink else Muted,
+                    )
+                    if (canPreview) {
+                        Spacer(Modifier.width(8.dp))
+                        Icon(
+                            if (expanded) Icons.Default.KeyboardArrowUp else Icons.Default.KeyboardArrowDown,
+                            contentDescription = null,
+                            tint = Muted,
+                        )
+                    }
+                }
+            }
+            val routine = planned.routine
+            if (expanded && routine != null) {
+                Column(Modifier.fillMaxWidth().background(Color(0xFFF9FAF6))) {
+                    HorizontalDivider(Modifier.padding(horizontal = 16.dp))
+                    Text(
+                        "${routine.exercises.size} exercises  ·  ${routine.totalSets} sets  ·  Scheduled for ${dayName(planned.day)}",
+                        Modifier.padding(horizontal = 16.dp, vertical = 10.dp),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = Muted,
+                    )
+                    routine.exercises.forEachIndexed { exerciseIndex, exercise ->
+                        if (exerciseIndex > 0) HorizontalDivider(Modifier.padding(horizontal = 16.dp))
+                        ExerciseRow(exercise, enabled = !busy) { onOpenGuide(exercise) }
+                    }
+                }
             }
         }
     }

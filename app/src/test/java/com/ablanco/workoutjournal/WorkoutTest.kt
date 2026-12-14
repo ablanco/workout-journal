@@ -454,6 +454,33 @@ class WorkoutTest {
         )
     }
 
+    @Test
+    fun previewingNonTodayScheduledDaysTogglesDetailsAndSkipsTodayAndRestDays() {
+        val mon = weeklySchedule.first { it.day == DayOfWeek.MONDAY }
+        val tue = weeklySchedule.first { it.day == DayOfWeek.TUESDAY }
+        val wed = weeklySchedule.first { it.day == DayOfWeek.WEDNESDAY }
+        val fri = weeklySchedule.first { it.day == DayOfWeek.FRIDAY }
+
+        // On Monday: Wednesday and Friday can be previewed; Monday (today) and Tuesday (rest) cannot.
+        assertFalse(canPreviewDay(mon, today = DayOfWeek.MONDAY))
+        assertFalse(canPreviewDay(tue, today = DayOfWeek.MONDAY))
+        assertTrue(canPreviewDay(wed, today = DayOfWeek.MONDAY))
+        assertTrue(canPreviewDay(fri, today = DayOfWeek.MONDAY))
+
+        assertEquals(DayOfWeek.WEDNESDAY, togglePreviewDay(null, wed, today = DayOfWeek.MONDAY))
+        assertEquals(DayOfWeek.FRIDAY, togglePreviewDay(DayOfWeek.WEDNESDAY, fri, today = DayOfWeek.MONDAY))
+        assertNull(togglePreviewDay(DayOfWeek.FRIDAY, fri, today = DayOfWeek.MONDAY))
+        // Tapping today or a rest day leaves current preview untouched.
+        assertEquals(DayOfWeek.WEDNESDAY, togglePreviewDay(DayOfWeek.WEDNESDAY, mon, today = DayOfWeek.MONDAY))
+        assertEquals(DayOfWeek.WEDNESDAY, togglePreviewDay(DayOfWeek.WEDNESDAY, tue, today = DayOfWeek.MONDAY))
+
+        // On a rest day (Tuesday): all three scheduled days can be previewed.
+        assertTrue(canPreviewDay(mon, today = DayOfWeek.TUESDAY))
+        assertTrue(canPreviewDay(wed, today = DayOfWeek.TUESDAY))
+        assertTrue(canPreviewDay(fri, today = DayOfWeek.TUESDAY))
+        assertFalse(canPreviewDay(tue, today = DayOfWeek.TUESDAY))
+    }
+
     private fun perform(routine: Routine, startDate: LocalDate, reps: List<Int>): WorkoutSession {
         var active = WorkoutSession(
             routine = routine,
