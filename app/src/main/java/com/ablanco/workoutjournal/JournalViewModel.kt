@@ -33,6 +33,8 @@ class JournalViewModel internal constructor(
     private val savedState: SavedStateHandle,
     private val scope: CoroutineScope? = null,
     autoLoad: Boolean = true,
+    private val now: () -> Moment = { Moment(System.currentTimeMillis(), SystemClock.elapsedRealtime()) },
+    private val zone: () -> ZoneId = { ZoneId.systemDefault() },
 ) : ViewModel() {
     var active by mutableStateOf<WorkoutSession?>(null)
         private set
@@ -104,27 +106,39 @@ class JournalViewModel internal constructor(
         screen = Screen.Details
     }
 
-    fun start() {
-        if (active != null) {
-            navigate(Screen.Workout)
-            return
-        }
-        val now = moment()
-        val date = Instant.ofEpochMilli(now.wallMillis).atZone(ZoneId.systemDefault()).toLocalDate()
-        save(null, WorkoutSession(
-            routine = fullBody,
-            monday = date.monday().toString(),
-            startedAt = now.wallMillis,
-            startedElapsed = now.elapsedMillis,
-        ))
+    fun resume() {
+        if (busy || active == null) return
+        navigate(Screen.Workout)
     }
 
-    private fun moment() = Moment(System.currentTimeMillis(), SystemClock.elapsedRealtime())
+    fun start(routine: Routine) {
+        if (busy) return
+        val started = moment()
+        val monday = Instant.ofEpochMilli(started.wallMillis).atZone(zone()).toLocalDate().monday().toString()
+        val current = active
+        if (current != null) {
+            if (current.routine.id == routine.id && current.monday == monday) {
+                navigate(Screen.Workout)
+            }
+            return
+        }
+        save(
+            null,
+            WorkoutSession(
+                routine = routine,
+                monday = monday,
+                startedAt = started.wallMillis,
+                startedElapsed = started.elapsedMillis,
+            ),
+        )
+    }
+
+    private fun moment() = now()
 
     fun startSet(session: WorkoutSession) = save(session, session.startSet(moment()))
-    fun finishSet(session: WorkoutSession) = save(session, session.finishSet(SystemClock.elapsedRealtime()))
+    fun finishSet(session: WorkoutSession) = save(session, session.finishSet(moment().elapsedMillis))
     fun confirm(session: WorkoutSession, reps: Int) = save(session, session.confirm(reps))
-    fun finish(session: WorkoutSession) = save(session, session.finish(SystemClock.elapsedRealtime()))
+    fun finish(session: WorkoutSession) = save(session, session.finish(moment().elapsedMillis))
 
     private fun save(previous: WorkoutSession?, next: WorkoutSession) = runOperation {
         updateGuide(null)

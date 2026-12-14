@@ -36,6 +36,28 @@ val fullBody = Routine(
     ),
 )
 
+val upperBody = Routine(
+    id = "upper-body",
+    name = "Upper body push & pull",
+    exercises = listOf(
+        Exercise("Push-up on handles", "Push-up handles", 2, 10),
+        Exercise("Chest expander pull-apart", "Chest expander band", 2, 12),
+        Exercise("Bent-over dumbbell row", "Dumbbells", 2, 10),
+    ),
+)
+
+val lowerBodyCore = Routine(
+    id = "lower-body-core",
+    name = "Lower body & core",
+    exercises = listOf(
+        Exercise("Dumbbell Romanian deadlift", "Dumbbells", 2, 10),
+        Exercise("Ankle-weight donkey kick", "Ankle weights & mat", 2, 12),
+        Exercise("Dead bug", "Exercise mat", 2, 12),
+    ),
+)
+
+val routines = listOf(fullBody, upperBody, lowerBodyCore)
+
 fun LocalDate.monday(): LocalDate = with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY))
 
 // Wall time labels the workout. Only elapsed time participates in duration calculations.
@@ -109,3 +131,9 @@ data class WorkoutSession(
 fun List<WorkoutSession>.isComplete(routine: Routine, monday: LocalDate) = any {
     it.routine.id == routine.id && it.monday == monday.toString() && it.complete
 }
+
+fun List<WorkoutSession>.completedRoutineCount(plan: List<Routine>, monday: LocalDate): Int =
+    plan.count { isComplete(it, monday) }
+
+fun List<WorkoutSession>.pendingRoutines(plan: List<Routine>, monday: LocalDate): List<Routine> =
+    plan.filterNot { isComplete(it, monday) }

@@ -3,7 +3,17 @@ package com.ablanco.workoutjournal
 import java.net.URI
 import java.util.Locale
 
-enum class ExerciseArt { GobletSquat, DumbbellFloorPress, GluteBridge }
+enum class ExerciseArt {
+    GobletSquat,
+    DumbbellFloorPress,
+    GluteBridge,
+    HandlePushUp,
+    ChestExpanderPullApart,
+    BentOverDumbbellRow,
+    DumbbellRomanianDeadlift,
+    AnkleWeightDonkeyKick,
+    DeadBug,
+}
 
 enum class GuideStep { Start, Movement }
 
@@ -130,6 +140,210 @@ private val builtInGuides = listOf(
             title = "How To: Glute Bridge",
             channel = "ScottHermanFitness",
             url = "https://www.youtube.com/watch?v=8bbE64NuDTU",
+        ),
+    ),
+    ExerciseGuide(
+        exerciseName = "Push-up on handles",
+        equipment = "Push-up handles",
+        art = ExerciseArt.HandlePushUp,
+        summary = "Upper-body pressing movement for chest, triceps, front shoulders, and core using push-up handles for neutral wrists and deeper range of motion.",
+        startingPosition = GuidePhase(
+            instructions = listOf(
+                "Set both push-up handles firmly on the floor slightly wider than shoulder-width apart.",
+                "Grip the handles with neutral wrists stacked under your shoulders and step your feet back into a high plank.",
+                "Brace your core and squeeze your glutes so your head, hips, and heels form a straight line.",
+            ),
+            illustrationDescription =
+                "Starting position illustration for push-up on handles: high plank with straight arms gripping push-up handles on the floor and a straight body line from head to heels.",
+        ),
+        movement = GuidePhase(
+            instructions = listOf(
+                "Bend your elbows at about a 45-degree angle from your torso to lower your chest smoothly toward the space between the handles.",
+                "Pause briefly at a comfortable depth while keeping your shoulders away from your ears.",
+                "Press evenly through both handles to extend your arms and return to the high plank.",
+            ),
+            illustrationDescription =
+                "Movement illustration for push-up on handles: chest lowered toward the floor between the push-up handles with elbows bent back and a vertical double-headed arrow showing lowering and pressing up.",
+        ),
+        cues = listOf(
+            "Keep your wrists straight and neutral rather than letting them bend backward.",
+            "Hold a rigid plank so your hips neither sag toward the floor nor pike upward.",
+            "Inhale as you lower with control and exhale as you press back up.",
+        ),
+        video = TechniqueVideo(
+            title = "Pushup Bars | Freeletics HOW TO",
+            channel = "Freeletics",
+            url = "https://www.youtube.com/watch?v=kQay9CmcGuU",
+        ),
+    ),
+    ExerciseGuide(
+        exerciseName = "Chest expander pull-apart",
+        equipment = "Chest expander band",
+        art = ExerciseArt.ChestExpanderPullApart,
+        summary = "Upper-back and rear-shoulder pulling movement using a chest expander band to build scapular strength and posture.",
+        startingPosition = GuidePhase(
+            instructions = listOf(
+                "Stand tall with your feet hip-width apart and knees slightly unlocked.",
+                "Hold a handle of the chest expander in each hand straight out in front of your chest with light tension on the band.",
+                "Drop your shoulders down away from your ears and brace your core.",
+            ),
+            illustrationDescription =
+                "Starting position illustration for chest expander pull-apart: front view standing tall holding the chest expander handles in front of the chest with light tension.",
+        ),
+        movement = GuidePhase(
+            instructions = listOf(
+                "Pull both handles straight out to your sides until your arms open wide and the band nears your chest.",
+                "Squeeze your shoulder blades together and hold the stretched position for a brief beat.",
+                "Return your hands slowly to the front under control without letting the band snap back.",
+            ),
+            illustrationDescription =
+                "Movement illustration for chest expander pull-apart: front view standing tall with arms stretched wide horizontally and the expander band taut across the chest, with outward arrows above both arms.",
+        ),
+        cues = listOf(
+            "Keep your shoulders low instead of shrugging upward as tension builds.",
+            "Keep a slight softness in your elbows while pulling straight across chest height.",
+            "Keep your ribcage stacked over your hips so your lower back does not arch.",
+        ),
+        video = TechniqueVideo(
+            title = "Chest Expander Reverse Fly",
+            channel = "SKLZ",
+            url = "https://www.youtube.com/watch?v=LKKxpjx1YjE",
+        ),
+    ),
+    ExerciseGuide(
+        exerciseName = "Bent-over dumbbell row",
+        equipment = "Dumbbells",
+        art = ExerciseArt.BentOverDumbbellRow,
+        summary = "Bilateral upper-back pulling movement targeting the lats, mid-back, rhomboids, and biceps with a pair of dumbbells.",
+        startingPosition = GuidePhase(
+            instructions = listOf(
+                "Stand with your feet hip-width apart holding a dumbbell in each hand with palms facing your sides.",
+                "Soften your knees and hinge at your hips until your torso leans forward about 45 degrees with a flat back.",
+                "Let both arms hang straight down below your shoulders while keeping your neck neutral.",
+            ),
+            illustrationDescription =
+                "Starting position illustration for bent-over dumbbell row: side view hinged forward at the hips with a flat back and arms hanging straight down holding dumbbells.",
+        ),
+        movement = GuidePhase(
+            instructions = listOf(
+                "Drive your elbows back and slightly inward to pull both dumbbells toward your lower ribs and hips.",
+                "Pause briefly at the top while squeezing your shoulder blades together.",
+                "Lower both dumbbells slowly back to straight arms without losing your hip hinge.",
+            ),
+            illustrationDescription =
+                "Movement illustration for bent-over dumbbell row: side view hinged forward with elbows driven back past the torso and dumbbells pulled toward the ribs, with an upward-back arrow showing the rowing path.",
+        ),
+        cues = listOf(
+            "Keep your spine neutral and look slightly ahead on the floor.",
+            "Pull with your back and elbows rather than jerking your torso upright.",
+            "Exhale as you row the dumbbells up and inhale as you lower under control.",
+        ),
+        video = TechniqueVideo(
+            title = "Master The Dumbbell Bent Over Row: Ultimate Form Guide",
+            channel = "J2FIT Strength & Conditioning",
+            url = "https://www.youtube.com/watch?v=QPHnoqAuFXg",
+        ),
+    ),
+    ExerciseGuide(
+        exerciseName = "Dumbbell Romanian deadlift",
+        equipment = "Dumbbells",
+        art = ExerciseArt.DumbbellRomanianDeadlift,
+        summary = "Posterior-chain hip hinge using a pair of dumbbells to strengthen the hamstrings, glutes, and lower-back control.",
+        startingPosition = GuidePhase(
+            instructions = listOf(
+                "Stand tall with your feet hip-width apart and knees softly unlocked.",
+                "Hold a dumbbell in each hand in front of your thighs with palms facing your legs.",
+                "Draw your shoulder blades back gently and brace your core before hinging.",
+            ),
+            illustrationDescription =
+                "Starting position illustration for dumbbell Romanian deadlift: side view standing tall with soft knees holding dumbbells in front of the thighs.",
+        ),
+        movement = GuidePhase(
+            instructions = listOf(
+                "Push your hips straight back while gliding the dumbbells close down your thighs and shins.",
+                "Lower until you feel a strong hamstring stretch with a flat back, typically around mid-shin.",
+                "Drive your hips forward and squeeze your glutes to return to standing tall.",
+            ),
+            illustrationDescription =
+                "Movement illustration for dumbbell Romanian deadlift: side view in a flat-back hip hinge with hips pushed back and dumbbells close to the shins, with arrows showing backward hip hinge and vertical dumbbell path.",
+        ),
+        cues = listOf(
+            "Hinge backward at the hips rather than bending deeply into a squat.",
+            "Keep the dumbbells close to your legs and your shins nearly vertical.",
+            "Stop lowering before your lower back begins to round.",
+        ),
+        video = TechniqueVideo(
+            title = "Dumbbell Romanian (RDL) Deadlift | TECHNIQUE for Beginners",
+            channel = "J2FIT Strength & Conditioning",
+            url = "https://www.youtube.com/watch?v=hQgFixeXdZo",
+        ),
+    ),
+    ExerciseGuide(
+        exerciseName = "Ankle-weight donkey kick",
+        equipment = "Ankle weights & mat",
+        art = ExerciseArt.AnkleWeightDonkeyKick,
+        summary = "Focused glute and hamstring hip-extension movement on hands and knees with ankle weights, alternating sides across the set.",
+        startingPosition = GuidePhase(
+            instructions = listOf(
+                "Secure an ankle weight snugly above each ankle and kneel on the exercise mat on hands and knees.",
+                "Stack your wrists directly under your shoulders and your knees directly under your hips.",
+                "Brace your core gently so your back stays flat and level.",
+            ),
+            illustrationDescription =
+                "Starting position illustration for ankle-weight donkey kick: side view on hands and knees on an exercise mat with ankle weights strapped above both ankles and a flat back.",
+        ),
+        movement = GuidePhase(
+            instructions = listOf(
+                "Keeping one knee bent at about 90 degrees, drive your heel up toward the ceiling until your thigh aligns with your torso.",
+                "Squeeze your glute briefly at the top without letting your lower back dip.",
+                "Lower your knee smoothly back to the mat and alternate legs for 6 reps per side (12 reps total).",
+            ),
+            illustrationDescription =
+                "Movement illustration for ankle-weight donkey kick: side view on hands and knees on the mat driving one bent leg upward with an ankle weight toward the ceiling and an upward arrow above the lifted leg.",
+        ),
+        cues = listOf(
+            "Keep both hips square to the mat rather than twisting open toward the working leg.",
+            "Stop lifting once your thigh is level with your torso so your lower back does not arch.",
+            "Move smoothly under control instead of swinging momentum from the ankle weight.",
+        ),
+        video = TechniqueVideo(
+            title = "How to Do Donkey Kicks with Ankle Weights",
+            channel = "Your House Fitness",
+            url = "https://www.youtube.com/watch?v=5AFwD1LgN1M",
+        ),
+    ),
+    ExerciseGuide(
+        exerciseName = "Dead bug",
+        equipment = "Exercise mat",
+        art = ExerciseArt.DeadBug,
+        summary = "Controlled deep-core stability exercise on the mat, alternating opposite arm and leg extensions while keeping the lower back steady.",
+        startingPosition = GuidePhase(
+            instructions = listOf(
+                "Lie flat on your back on the mat and reach both arms straight up toward the ceiling above your shoulders.",
+                "Lift your legs into tabletop with your hips and knees bent at 90 degrees and shins parallel to the floor.",
+                "Exhale slightly to draw your ribs down and press your lower back gently into the mat.",
+            ),
+            illustrationDescription =
+                "Starting position illustration for dead bug: lying on back on an exercise mat with arms extended straight up above the shoulders and legs lifted in a 90-degree tabletop position.",
+        ),
+        movement = GuidePhase(
+            instructions = listOf(
+                "Exhale as you slowly extend one arm overhead and straighten the opposite leg low toward the mat while the other arm and leg stay still.",
+                "Pause just before your heel touches the floor while keeping your lower back grounded.",
+                "Return smoothly to tabletop and alternate sides for 6 reps per side (12 reps total).",
+            ),
+            illustrationDescription =
+                "Movement illustration for dead bug: lying on back on the mat with one arm reaching overhead and the opposite leg extended low above the mat while the other limbs remain upright, with opposing outward arrows.",
+        ),
+        cues = listOf(
+            "Keep your lower back gently pressed into the mat throughout the entire movement.",
+            "Lower your leg only as far as you can without your ribs flaring or back lifting.",
+            "Move slowly and keep your breathing steady on every alternating repetition.",
+        ),
+        video = TechniqueVideo(
+            title = "Deadbug Tutorial - Proper Form and Technique",
+            channel = "Runna",
+            url = "https://www.youtube.com/watch?v=g5XKMzr5gUs",
         ),
     ),
 )

@@ -11,15 +11,19 @@ import org.junit.Test
 class ExerciseGuideTest {
     @Test
     fun everyBuiltInExerciseHasACompleteOfflineGuide() {
-        val guides = fullBody.exercises.map { exercise ->
+        val allExercises = routines.flatMap { it.exercises }
+        assertEquals(9, allExercises.size)
+
+        val guides = allExercises.map { exercise ->
             val guide = exercise.guide()
             assertNotNull("Missing guide for ${exercise.name}", guide)
             guide!!
         }
 
-        assertEquals(fullBody.exercises.size, guides.map { it.art }.toSet().size)
+        assertEquals(allExercises.size, guides.map { it.art }.toSet().size)
+        assertEquals(ExerciseArt.entries.size, guides.size)
 
-        fullBody.exercises.zip(guides).forEach { (exercise, guide) ->
+        allExercises.zip(guides).forEach { (exercise, guide) ->
             assertEquals(exercise.name, guide.exerciseName)
             assertEquals(exercise.equipment, guide.equipment)
             assertTrue(guide.summary.isNotBlank())
@@ -46,7 +50,8 @@ class ExerciseGuideTest {
 
     @Test
     fun builtInGuidesProvideVerifiedExternalYoutubeVideoLinks() {
-        fullBody.exercises.forEach { exercise ->
+        val allExercises = routines.flatMap { it.exercises }
+        val urls = allExercises.map { exercise ->
             val video = checkNotNull(exercise.guide()?.video) {
                 "Expected verified technique video for ${exercise.name}"
             }
@@ -57,7 +62,35 @@ class ExerciseGuideTest {
                 isSafeExternalVideoUrl(video.url),
             )
             assertTrue(video.url.startsWith("https://www.youtube.com/watch?v="))
+            video.url
         }
+        assertEquals(allExercises.size, urls.toSet().size)
+    }
+
+    @Test
+    fun equipmentArtMapsEveryBuiltInExerciseRoutineAndLegacyFallback() {
+        assertEquals(EquipmentArt.All, routineEquipmentArt(fullBody))
+        assertEquals(EquipmentArt.UpperBody, routineEquipmentArt(upperBody))
+        assertEquals(EquipmentArt.LowerBody, routineEquipmentArt(lowerBodyCore))
+        assertEquals(EquipmentArt.All, routineEquipmentArt(Routine("custom", "Custom", emptyList())))
+
+        assertEquals(EquipmentArt.Dumbbell, equipmentArt(Exercise("Goblet squat", "Dumbbell", 2, 10)))
+        assertEquals(EquipmentArt.Pair, equipmentArt(Exercise("Dumbbell floor press", "Dumbbells & mat", 2, 8)))
+        assertEquals(EquipmentArt.Mat, equipmentArt(Exercise("Glute bridge", "Exercise mat", 2, 12)))
+        assertEquals(EquipmentArt.PushUpHandles, equipmentArt(Exercise("Push-up on handles", "Push-up handles", 2, 10)))
+        assertEquals(EquipmentArt.ExpanderBand, equipmentArt(Exercise("Chest expander pull-apart", "Chest expander band", 2, 12)))
+        assertEquals(EquipmentArt.Pair, equipmentArt(Exercise("Bent-over dumbbell row", "Dumbbells", 2, 10)))
+        assertEquals(EquipmentArt.Pair, equipmentArt(Exercise("Dumbbell Romanian deadlift", "Dumbbells", 2, 10)))
+        assertEquals(EquipmentArt.AnkleWeights, equipmentArt(Exercise("Ankle-weight donkey kick", "Ankle weights & mat", 2, 12)))
+        assertEquals(EquipmentArt.Mat, equipmentArt(Exercise("Dead bug", "Exercise mat", 2, 12)))
+
+        // Unknown/legacy exercises fall back cleanly from their equipment string.
+        assertEquals(EquipmentArt.PushUpHandles, equipmentArt(Exercise("Legacy push-up", "Push-up handles", 2, 10)))
+        assertEquals(EquipmentArt.ExpanderBand, equipmentArt(Exercise("Legacy pull", "Chest expander band", 2, 10)))
+        assertEquals(EquipmentArt.AnkleWeights, equipmentArt(Exercise("Legacy raise", "Ankle weights", 2, 10)))
+        assertEquals(EquipmentArt.Pair, equipmentArt(Exercise("Legacy curl", "Dumbbells", 2, 10)))
+        assertEquals(EquipmentArt.Dumbbell, equipmentArt(Exercise("Legacy press", "Dumbbell", 2, 10)))
+        assertEquals(EquipmentArt.Mat, equipmentArt(Exercise("Legacy plank", "Exercise mat", 2, 10)))
     }
 
     @Test
@@ -240,32 +273,5 @@ class ExerciseGuideTest {
         )
         assertNull(model.guide)
         assertFalse(staleState.contains(JournalViewModel.GUIDE_STATE_KEY))
-    }
-
-    private class FakeSessionDao(
-        initialSessions: List<WorkoutSession> = emptyList(),
-    ) : SessionDao() {
-        private val stored = initialSessions.toMutableList()
-        var saveGate: CompletableDeferred<Unit>? = null
-
-        override suspend fun sessions(): List<WorkoutSession> = stored.toList()
-
-        override suspend fun active(): WorkoutSession? = stored.firstOrNull { it.duration == null }
-
-        override suspend fun insert(session: WorkoutSession): Long {
-            val id = (stored.maxOfOrNull { it.id } ?: 0L) + 1L
-            stored.add(0, session.copy(id = id))
-            return id
-        }
-
-        override suspend fun update(session: WorkoutSession) {
-            val index = stored.indexOfFirst { it.id == session.id }
-            if (index >= 0) stored[index] = session
-        }
-
-        override suspend fun save(previous: WorkoutSession?, next: WorkoutSession): WorkoutSession? {
-            saveGate?.await()
-            return super.save(previous, next)
-        }
     }
 }

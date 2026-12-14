@@ -4,6 +4,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -13,19 +14,51 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.res.painterResource
-import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
 import java.time.LocalDate
 import kotlinx.coroutines.delay
+
+internal data class RoutineActionState(
+    val label: String,
+    val enabled: Boolean,
+    val resumesActive: Boolean,
+)
+
+internal fun weeklyProgressLabel(completed: Int, total: Int): String =
+    if (total > 0 && completed == total) {
+        "All $total routines complete"
+    } else {
+        "$completed of $total routines complete"
+    }
+
+internal fun routineActionState(
+    routine: Routine,
+    complete: Boolean,
+    active: WorkoutSession?,
+    monday: LocalDate,
+    busy: Boolean,
+): RoutineActionState {
+    val resumesActive = active != null && active.routine.id == routine.id && active.monday == monday.toString()
+    val label = when {
+        resumesActive -> "Continue workout"
+        complete -> "Repeat workout"
+        else -> "Start workout"
+    }
+    val enabled = !busy && (active == null || resumesActive)
+    return RoutineActionState(label = label, enabled = enabled, resumesActive = resumesActive)
+}
 
 @Composable
 fun WeeklyPlan(model: JournalViewModel) {
@@ -38,15 +71,19 @@ fun WeeklyPlan(model: JournalViewModel) {
             }
         }
     }
-    val complete = model.history.isComplete(fullBody, monday)
     val active = model.active
+    val completedCount = model.history.completedRoutineCount(routines, monday)
     Column(
-        Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 22.dp, vertical = 16.dp),
+        Modifier
+            .verticalScroll(rememberScrollState())
+            .padding(horizontal = 22.dp, vertical = 16.dp),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Icon(
-                painterResource(R.drawable.ic_workout), null,
-                Modifier.size(36.dp).clip(RoundedCornerShape(11.dp)), tint = Color.Unspecified,
+                painterResource(R.drawable.ic_workout),
+                null,
+                Modifier.size(36.dp).clip(RoundedCornerShape(11.dp)),
+                tint = Color.Unspecified,
             )
             Spacer(Modifier.width(10.dp))
             Text(stringResource(R.string.app_name), fontWeight = FontWeight.Bold, fontSize = 18.sp)
@@ -54,48 +91,182 @@ fun WeeklyPlan(model: JournalViewModel) {
         Spacer(Modifier.height(18.dp))
         PageTitle("Weekly plan")
         Text(weekLabel(monday), Modifier.padding(top = 5.dp), color = Muted)
-        Spacer(Modifier.height(16.dp))
-        Column(Modifier.fillMaxWidth().background(Pine, CardShape).padding(horizontal = 20.dp, vertical = 16.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Column(Modifier.weight(1f)) {
-                    if (complete) {
-                        Status("Complete", Lime, Color(0xFF315649))
-                    } else {
-                        Status("Pending", Color(0xFFFFCF92), Color(0xFF3B5040))
-                    }
-                    Spacer(Modifier.height(14.dp))
-                    Text(
-                        fullBody.name, fontSize = 27.sp, lineHeight = 31.sp, color = Color.White,
-                        fontWeight = FontWeight.Bold, letterSpacing = (-0.6).sp,
-                    )
-                }
-                EquipmentIllustration(EquipmentArt.All, Modifier.fillMaxWidth(0.39f).aspectRatio(1f))
-            }
-            Text(
-                "${fullBody.exercises.size} exercises  ·  ${fullBody.totalSets} sets",
-                Modifier.padding(top = 8.dp), color = Color(0xFFDBE8DE),
-            )
+        Spacer(Modifier.height(14.dp))
+        WeeklyProgressCard(
+            completedCount = completedCount,
+            completedByRoutine = routines.map { model.history.isComplete(it, monday) },
+        )
+        if (active != null) {
             Spacer(Modifier.height(16.dp))
-            if (active != null && active.monday != monday.toString()) {
-                Text(
-                    "Finish your workout from ${weekLabel(LocalDate.parse(active.monday))} to start this week’s routine.",
-                    Modifier.padding(bottom = 14.dp), color = Color.White,
+            ActiveSessionBanner(
+                active = active,
+                monday = monday,
+                enabled = !model.busy,
+                onResume = model::resume,
+            )
+        }
+        routines.forEach { routine ->
+            Spacer(Modifier.height(18.dp))
+            RoutineCard(
+                routine = routine,
+                complete = model.history.isComplete(routine, monday),
+                active = active,
+                monday = monday,
+                busy = model.busy,
+                onStart = { model.start(routine) },
+                onResume = model::resume,
+                onOpenGuide = model::openGuide,
+            )
+        }
+        Spacer(Modifier.height(8.dp))
+    }
+}
+
+@Composable
+private fun WeeklyProgressCard(
+    completedCount: Int,
+    completedByRoutine: List<Boolean>,
+) {
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .background(Color.White, CardShape)
+            .padding(horizontal = 18.dp, vertical = 14.dp)
+            .semantics(mergeDescendants = true) {},
+    ) {
+        Text(
+            weeklyProgressLabel(completedCount, completedByRoutine.size),
+            fontWeight = FontWeight.SemiBold,
+            style = MaterialTheme.typography.titleMedium,
+        )
+        Spacer(Modifier.height(10.dp))
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            completedByRoutine.forEach { done ->
+                Box(
+                    Modifier
+                        .weight(1f)
+                        .height(7.dp)
+                        .background(if (done) Pine else Line, CircleShape),
                 )
             }
-            val action = when {
-                active != null -> "Resume workout"
-                complete -> "Repeat workout"
-                else -> "Start workout"
-            }
-            Action(action, !model.busy, Icons.Default.PlayArrow, model::start)
         }
-        Spacer(Modifier.height(20.dp))
-        SectionTitle("Exercises")
-        Spacer(Modifier.height(12.dp))
-        Column(Modifier.fillMaxWidth().clip(CardShape).background(Color.White)) {
-            fullBody.exercises.forEachIndexed { index, exercise ->
-                if (index > 0) HorizontalDivider(Modifier.padding(horizontal = 16.dp))
-                ExerciseRow(exercise, index, enabled = !model.busy) { model.openGuide(exercise) }
+    }
+}
+
+@Composable
+private fun ActiveSessionBanner(
+    active: WorkoutSession,
+    monday: LocalDate,
+    enabled: Boolean,
+    onResume: () -> Unit,
+) {
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .background(Pine, CardShape)
+            .padding(horizontal = 20.dp, vertical = 16.dp),
+    ) {
+        Status("In progress", Lime, Color(0xFF315649))
+        Spacer(Modifier.height(10.dp))
+        Text(
+            active.routine.name,
+            Modifier.semantics { heading() },
+            fontSize = 22.sp,
+            lineHeight = 27.sp,
+            color = Color.White,
+            fontWeight = FontWeight.Bold,
+            letterSpacing = (-0.4).sp,
+        )
+        Text(
+            "${active.performed} of ${active.routine.totalSets} sets performed",
+            Modifier.padding(top = 4.dp),
+            color = Color(0xFFDBE8DE),
+        )
+        if (active.monday != monday.toString()) {
+            Text(
+                "Finish your workout from ${weekLabel(LocalDate.parse(active.monday))} to start this week’s routines.",
+                Modifier.padding(top = 10.dp),
+                color = Color.White,
+            )
+        }
+        Spacer(Modifier.height(14.dp))
+        Action("Resume workout", enabled, Icons.Default.PlayArrow, onResume)
+    }
+}
+
+@Composable
+private fun RoutineCard(
+    routine: Routine,
+    complete: Boolean,
+    active: WorkoutSession?,
+    monday: LocalDate,
+    busy: Boolean,
+    onStart: () -> Unit,
+    onResume: () -> Unit,
+    onOpenGuide: (Exercise) -> Unit,
+) {
+    val action = routineActionState(routine, complete, active, monday, busy)
+    Column(Modifier.fillMaxWidth().clip(CardShape).background(Color.White)) {
+        Column(
+            Modifier
+                .fillMaxWidth()
+                .background(Pine)
+                .padding(horizontal = 20.dp, vertical = 16.dp),
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        if (complete) {
+                            Status("Complete", Lime, Color(0xFF315649))
+                        } else {
+                            Status("Pending", Color(0xFFFFCF92), Color(0xFF3B5040))
+                        }
+                        if (action.resumesActive) {
+                            Status("In progress", Color.White, Color(0xFF285548))
+                        }
+                    }
+                    Spacer(Modifier.height(12.dp))
+                    Text(
+                        routine.name,
+                        Modifier.semantics { heading() },
+                        fontSize = 24.sp,
+                        lineHeight = 29.sp,
+                        color = Color.White,
+                        fontWeight = FontWeight.Bold,
+                        letterSpacing = (-0.5).sp,
+                    )
+                    Text(
+                        "${routine.exercises.size} exercises  ·  ${routine.totalSets} sets",
+                        Modifier.padding(top = 6.dp),
+                        color = Color(0xFFDBE8DE),
+                    )
+                }
+                Spacer(Modifier.width(12.dp))
+                EquipmentIllustration(
+                    routineEquipmentArt(routine),
+                    Modifier.size(80.dp),
+                )
+            }
+        }
+        routine.exercises.forEachIndexed { index, exercise ->
+            if (index > 0) HorizontalDivider(Modifier.padding(horizontal = 16.dp))
+            ExerciseRow(exercise, enabled = !busy) { onOpenGuide(exercise) }
+        }
+        HorizontalDivider(Modifier.padding(horizontal = 16.dp))
+        Column(Modifier.fillMaxWidth().padding(16.dp)) {
+            Action(action.label, action.enabled, Icons.Default.PlayArrow) {
+                if (action.resumesActive) onResume() else onStart()
+            }
+            if (active != null && !action.resumesActive) {
+                Text(
+                    "Finish your in-progress workout first.",
+                    Modifier.padding(top = 8.dp),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = Muted,
+                )
             }
         }
     }
@@ -104,21 +275,12 @@ fun WeeklyPlan(model: JournalViewModel) {
 @Composable
 private fun ExerciseRow(
     exercise: Exercise,
-    index: Int,
     enabled: Boolean,
     onOpenGuide: () -> Unit,
 ) {
     val guide = exercise.guide()
-    val illustration = when (index) {
-        0 -> EquipmentArt.Dumbbell
-        1 -> EquipmentArt.Pair
-        else -> EquipmentArt.Mat
-    }
-    val tint = guide?.let { guideIllustrationTint(it.art) } ?: when (index) {
-        0 -> SquatTint
-        1 -> PressTint
-        else -> BridgeTint
-    }
+    val illustration = equipmentArt(exercise)
+    val tint = guide?.let { guideIllustrationTint(it.art) } ?: equipmentTint(illustration)
     val hasGuide = guide != null
     val rowModifier = Modifier
         .fillMaxWidth()
