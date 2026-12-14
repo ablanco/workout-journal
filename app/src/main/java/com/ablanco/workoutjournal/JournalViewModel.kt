@@ -31,6 +31,8 @@ class JournalViewModel(app: Application) : AndroidViewModel(app) {
         private set
     var selected by mutableStateOf<WorkoutSession?>(null)
         private set
+    var guide by mutableStateOf<ExerciseGuide?>(null)
+        private set
     var loaded by mutableStateOf(false)
         private set
     var busy by mutableStateOf(false)
@@ -53,10 +55,22 @@ class JournalViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun navigate(destination: Screen) {
-        if (!busy) screen = destination
+        if (!busy) {
+            guide = null
+            screen = destination
+        }
+    }
+
+    fun openGuide(exercise: Exercise) {
+        guide = exercise.guide()
+    }
+
+    fun closeGuide() {
+        guide = null
     }
 
     fun showDetails(session: WorkoutSession) {
+        guide = null
         selected = session
         screen = Screen.Details
     }

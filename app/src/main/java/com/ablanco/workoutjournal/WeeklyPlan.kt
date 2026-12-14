@@ -1,17 +1,20 @@
 package com.ablanco.workoutjournal
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -89,24 +92,36 @@ fun WeeklyPlan(model: JournalViewModel) {
         Spacer(Modifier.height(20.dp))
         SectionTitle("Exercises")
         Spacer(Modifier.height(12.dp))
-        Column(Modifier.fillMaxWidth().background(Color.White, CardShape).padding(horizontal = 16.dp)) {
+        Column(Modifier.fillMaxWidth().clip(CardShape).background(Color.White)) {
             fullBody.exercises.forEachIndexed { index, exercise ->
-                if (index > 0) HorizontalDivider()
-                ExerciseRow(exercise, index)
+                if (index > 0) HorizontalDivider(Modifier.padding(horizontal = 16.dp))
+                ExerciseRow(exercise, index) { model.openGuide(exercise) }
             }
         }
     }
 }
 
 @Composable
-private fun ExerciseRow(exercise: Exercise, index: Int) {
+private fun ExerciseRow(exercise: Exercise, index: Int, onOpenGuide: () -> Unit) {
     val (illustration, tint) = when (index) {
         0 -> EquipmentArt.Dumbbell to Color(0xFFE6F4CE)
         1 -> EquipmentArt.Pair to Color(0xFFDCEFEA)
         else -> EquipmentArt.Mat to Color(0xFFFFEDDB)
     }
+    val hasGuide = exercise.guide() != null
+    val rowModifier = Modifier
+        .fillMaxWidth()
+        .heightIn(min = 64.dp)
+        .then(
+            if (hasGuide) {
+                Modifier.clickable(role = Role.Button, onClickLabel = "Open exercise guide", onClick = onOpenGuide)
+            } else {
+                Modifier
+            },
+        )
+        .padding(horizontal = 16.dp, vertical = 12.dp)
     Row(
-        Modifier.fillMaxWidth().padding(vertical = 12.dp),
+        rowModifier,
         verticalAlignment = Alignment.CenterVertically,
     ) {
         EquipmentIllustration(
@@ -122,6 +137,10 @@ private fun ExerciseRow(exercise: Exercise, index: Int) {
         Column(horizontalAlignment = Alignment.End) {
             Text("${exercise.sets} sets", fontWeight = FontWeight.SemiBold)
             Text("${exercise.target} reps", style = MaterialTheme.typography.bodyMedium, color = Muted)
+        }
+        if (hasGuide) {
+            Spacer(Modifier.width(4.dp))
+            Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null, tint = Muted)
         }
     }
 }

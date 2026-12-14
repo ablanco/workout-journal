@@ -14,6 +14,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.DateRange
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -58,12 +59,18 @@ class MainActivity : ComponentActivity() {
 @Composable
 private fun Journal(model: JournalViewModel) {
     val screen = model.screen
-    BackHandler(screen != Screen.Plan) {
-        model.navigate(if (screen == Screen.Details) Screen.History else Screen.Plan)
+    val guide = model.guide
+    val stateHolder = rememberSaveableStateHolder()
+    BackHandler(guide != null || screen != Screen.Plan) {
+        when {
+            guide != null -> model.closeGuide()
+            screen == Screen.Details -> model.navigate(Screen.History)
+            else -> model.navigate(Screen.Plan)
+        }
     }
     Scaffold(
         bottomBar = {
-            if (model.loaded && (screen == Screen.Plan || screen == Screen.History)) {
+            if (model.loaded && guide == null && (screen == Screen.Plan || screen == Screen.History)) {
                 NavigationBar(containerColor = Color.White) {
                     NavigationBarItem(
                         selected = screen == Screen.Plan,
@@ -89,12 +96,23 @@ private fun Journal(model: JournalViewModel) {
                 CircularProgressIndicator(Modifier.align(Alignment.Center))
             } else {
                 Box(Modifier.widthIn(max = 600.dp).fillMaxSize()) {
-                    when (screen) {
-                        Screen.Plan -> WeeklyPlan(model)
-                        Screen.Workout -> model.active?.let { Workout(it, model) }
-                        Screen.History -> History(model.history, model::showDetails)
-                        Screen.Details -> model.selected?.let {
-                            SessionDetails(it) { model.navigate(Screen.History) }
+                    if (guide != null) {
+                        val backLabel = guideBackLabel(screen, model.active != null)
+                        ExerciseGuideScreen(guide, backLabel, model::closeGuide)
+                    } else {
+                        when (screen) {
+                            Screen.Plan -> stateHolder.SaveableStateProvider(Screen.Plan) {
+                                WeeklyPlan(model)
+                            }
+                            Screen.Workout -> model.active?.let { session ->
+                                stateHolder.SaveableStateProvider("workout-${session.id}") {
+                                    Workout(session, model)
+                                }
+                            }
+                            Screen.History -> History(model.history, model::showDetails)
+                            Screen.Details -> model.selected?.let {
+                                SessionDetails(it) { model.navigate(Screen.History) }
+                            }
                         }
                     }
                 }
@@ -129,7 +147,7 @@ fun SectionTitle(title: String) {
 
 @Composable
 fun BackBar(label: String, onBack: () -> Unit) {
-    TextButton(onClick = onBack) {
+    TextButton(onClick = onBack, modifier = Modifier.heightIn(min = 48.dp)) {
         Icon(Icons.AutoMirrored.Filled.ArrowBack, null)
         Spacer(Modifier.width(8.dp))
         Text(label, fontSize = 16.sp)

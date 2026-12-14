@@ -1,5 +1,6 @@
 package com.ablanco.workoutjournal
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -9,6 +10,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -36,13 +38,36 @@ fun Workout(session: WorkoutSession, model: JournalViewModel) {
     val current = session.current
     val timer = session.timer
     val scroll = rememberScrollState()
-    LaunchedEffect(session.sets.size) { scroll.scrollTo(0) }
+    var lastSetCount by rememberSaveable { mutableIntStateOf(session.sets.size) }
+    LaunchedEffect(session.sets.size) {
+        if (session.sets.size != lastSetCount) {
+            lastSetCount = session.sets.size
+            scroll.scrollTo(0)
+        }
+    }
     Column(Modifier.fillMaxSize().verticalScroll(scroll).padding(horizontal = 20.dp, vertical = 12.dp)) {
         BackBar("Weekly plan") { model.navigate(Screen.Plan) }
         Spacer(Modifier.height(16.dp))
         Text(session.routine.name, color = Muted)
         Spacer(Modifier.height(4.dp))
         PageTitle(current?.exercise?.name ?: "Workout summary")
+        if (current != null && current.exercise.guide() != null) {
+            Spacer(Modifier.height(12.dp))
+            OutlinedButton(
+                onClick = { model.openGuide(current.exercise) },
+                modifier = Modifier.heightIn(min = 48.dp),
+                shape = RoundedCornerShape(14.dp),
+                border = BorderStroke(1.dp, Line),
+                colors = ButtonDefaults.outlinedButtonColors(
+                    containerColor = Color.White,
+                    contentColor = Pine,
+                ),
+            ) {
+                Icon(Icons.Default.Info, null)
+                Spacer(Modifier.width(8.dp))
+                Text("Exercise guide", fontWeight = FontWeight.SemiBold)
+            }
+        }
         Spacer(Modifier.height(16.dp))
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
             repeat(session.routine.totalSets) { index ->
