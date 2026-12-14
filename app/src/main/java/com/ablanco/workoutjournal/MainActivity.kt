@@ -24,6 +24,8 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.vectorResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
@@ -171,12 +173,23 @@ fun Action(
     label: String,
     enabled: Boolean,
     icon: ImageVector? = null,
+    contentDescription: String? = null,
     onClick: () -> Unit,
 ) {
+    val modifier = Modifier
+        .fillMaxWidth()
+        .heightIn(min = 56.dp)
+        .let { base ->
+            if (contentDescription != null) {
+                base.semantics { this.contentDescription = contentDescription }
+            } else {
+                base
+            }
+        }
     Button(
         onClick = onClick,
         enabled = enabled,
-        modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp),
+        modifier = modifier,
         colors = ButtonDefaults.buttonColors(containerColor = Lime, contentColor = Ink),
         shape = RoundedCornerShape(16.dp),
     ) {

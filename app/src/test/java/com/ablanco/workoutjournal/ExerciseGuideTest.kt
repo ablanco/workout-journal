@@ -69,10 +69,10 @@ class ExerciseGuideTest {
 
     @Test
     fun equipmentArtMapsEveryBuiltInExerciseRoutineAndLegacyFallback() {
-        assertEquals(EquipmentArt.All, routineEquipmentArt(fullBody))
-        assertEquals(EquipmentArt.UpperBody, routineEquipmentArt(upperBody))
-        assertEquals(EquipmentArt.LowerBody, routineEquipmentArt(lowerBodyCore))
-        assertEquals(EquipmentArt.All, routineEquipmentArt(Routine("custom", "Custom", emptyList())))
+        assertEquals(RoutineArt.FullBody, routineArt(fullBody))
+        assertEquals(RoutineArt.UpperBody, routineArt(upperBody))
+        assertEquals(RoutineArt.LowerBody, routineArt(lowerBodyCore))
+        assertEquals(RoutineArt.FullBody, routineArt(Routine("custom", "Custom", emptyList())))
 
         assertEquals(EquipmentArt.Dumbbell, equipmentArt(Exercise("Goblet squat", "Dumbbell", 2, 10)))
         assertEquals(EquipmentArt.Pair, equipmentArt(Exercise("Dumbbell floor press", "Dumbbells & mat", 2, 8)))

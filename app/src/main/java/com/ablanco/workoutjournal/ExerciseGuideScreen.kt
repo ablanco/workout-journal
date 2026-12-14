@@ -31,7 +31,7 @@ import androidx.compose.ui.unit.dp
 fun ExerciseGuideScreen(guide: ExerciseGuide, backLabel: String, onBack: () -> Unit) {
     val context = LocalContext.current
     var videoUnavailable by rememberSaveable { mutableStateOf(false) }
-    val tint = guideIllustrationTint(guide.art)
+    val tint = guide.art.tint
 
     Column(
         Modifier

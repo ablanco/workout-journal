@@ -21,14 +21,7 @@ class WorkoutTest {
         startedElapsed = 1_000,
     )
 
-    private fun perform(reps: List<Int>): WorkoutSession {
-        var active = session
-        reps.forEachIndexed { index, count ->
-            val start = 2_000L + 10_000 * index
-            active = active.startSet(Moment(50_000 + start, start)).finishSet(start + 5_000).confirm(count)
-        }
-        return active.finish(90_000)
-    }
+    private fun perform(reps: List<Int>): WorkoutSession = perform(fullBody, sunday, reps)
 
     @Test
     fun sundayWorkoutKeepsItsOriginalPlanAndAllPositiveCountsQualify() {
@@ -117,18 +110,22 @@ class WorkoutTest {
 
         val history = listOf(upperCompleted, upperRepeat, lowerPartial, fullSkipped)
 
+        assertTrue(upperCompleted.isFor(upperBody, monday))
+        assertFalse(upperCompleted.isFor(fullBody, monday))
+        assertFalse(upperCompleted.isFor(upperBody, monday.plusWeeks(1)))
         assertTrue(history.isComplete(upperBody, monday))
         assertFalse(history.isComplete(fullBody, monday))
         assertFalse(history.isComplete(lowerBodyCore, monday))
         assertEquals(1, history.completedRoutineCount(routines, monday))
-        assertEquals(listOf(fullBody, lowerBodyCore), history.pendingRoutines(routines, monday))
 
         val fullCompleted = perform(fullBody, monday, List(fullBody.totalSets) { 8 }).copy(id = 5)
         val lowerCompleted = perform(lowerBodyCore, monday, List(lowerBodyCore.totalSets) { 10 }).copy(id = 6)
         val allDone = history + listOf(fullCompleted, lowerCompleted)
 
+        assertTrue(allDone.isComplete(fullBody, monday))
+        assertTrue(allDone.isComplete(upperBody, monday))
+        assertTrue(allDone.isComplete(lowerBodyCore, monday))
         assertEquals(3, allDone.completedRoutineCount(routines, monday))
-        assertTrue(allDone.pendingRoutines(routines, monday).isEmpty())
     }
 
     @Test
@@ -139,10 +136,14 @@ class WorkoutTest {
 
         val history = listOf(sundayUpper, sundayLower)
 
+        assertFalse(history.isComplete(fullBody, monday))
+        assertTrue(history.isComplete(upperBody, monday))
+        assertTrue(history.isComplete(lowerBodyCore, monday))
         assertEquals(2, history.completedRoutineCount(routines, monday))
-        assertEquals(listOf(fullBody), history.pendingRoutines(routines, monday))
+        assertFalse(history.isComplete(fullBody, nextMonday))
+        assertFalse(history.isComplete(upperBody, nextMonday))
+        assertFalse(history.isComplete(lowerBodyCore, nextMonday))
         assertEquals(0, history.completedRoutineCount(routines, nextMonday))
-        assertEquals(routines, history.pendingRoutines(routines, nextMonday))
     }
 
     @Test
@@ -329,11 +330,21 @@ class WorkoutTest {
 
         // No active session: pending -> Start, complete -> Repeat.
         assertEquals(
-            RoutineActionState(label = "Start workout", enabled = true, resumesActive = false),
+            RoutineActionState(
+                label = "Start workout",
+                contentDescription = "Start Upper body push & pull",
+                enabled = true,
+                resumesActive = false,
+            ),
             routineActionState(upperBody, complete = false, active = null, monday = monday, busy = false),
         )
         assertEquals(
-            RoutineActionState(label = "Repeat workout", enabled = true, resumesActive = false),
+            RoutineActionState(
+                label = "Repeat workout",
+                contentDescription = "Repeat Upper body push & pull",
+                enabled = true,
+                resumesActive = false,
+            ),
             routineActionState(upperBody, complete = true, active = null, monday = monday, busy = false),
         )
 
@@ -346,32 +357,62 @@ class WorkoutTest {
             startedElapsed = 1_000L,
         )
         assertEquals(
-            RoutineActionState(label = "Continue workout", enabled = true, resumesActive = true),
+            RoutineActionState(
+                label = "Continue workout",
+                contentDescription = "Continue Upper body push & pull",
+                enabled = true,
+                resumesActive = true,
+            ),
             routineActionState(upperBody, complete = false, active = activeUpper, monday = monday, busy = false),
         )
         assertEquals(
-            RoutineActionState(label = "Continue workout", enabled = true, resumesActive = true),
+            RoutineActionState(
+                label = "Continue workout",
+                contentDescription = "Continue Upper body push & pull",
+                enabled = true,
+                resumesActive = true,
+            ),
             routineActionState(upperBody, complete = true, active = activeUpper, monday = monday, busy = false),
         )
         assertEquals(
-            RoutineActionState(label = "Start workout", enabled = false, resumesActive = false),
+            RoutineActionState(
+                label = "Start workout",
+                contentDescription = "Start Lower body & core",
+                enabled = false,
+                resumesActive = false,
+            ),
             routineActionState(lowerBodyCore, complete = false, active = activeUpper, monday = monday, busy = false),
         )
         assertEquals(
-            RoutineActionState(label = "Repeat workout", enabled = false, resumesActive = false),
+            RoutineActionState(
+                label = "Repeat workout",
+                contentDescription = "Repeat Full body strength",
+                enabled = false,
+                resumesActive = false,
+            ),
             routineActionState(fullBody, complete = true, active = activeUpper, monday = monday, busy = false),
         )
 
         // Active session from previous week disables all current-week routine cards (including same routine).
         val nextMonday = monday.plusWeeks(1)
         assertEquals(
-            RoutineActionState(label = "Start workout", enabled = false, resumesActive = false),
+            RoutineActionState(
+                label = "Start workout",
+                contentDescription = "Start Upper body push & pull",
+                enabled = false,
+                resumesActive = false,
+            ),
             routineActionState(upperBody, complete = false, active = activeUpper, monday = nextMonday, busy = false),
         )
 
         // Busy disables actions even when otherwise active.
         assertEquals(
-            RoutineActionState(label = "Continue workout", enabled = false, resumesActive = true),
+            RoutineActionState(
+                label = "Continue workout",
+                contentDescription = "Continue Upper body push & pull",
+                enabled = false,
+                resumesActive = true,
+            ),
             routineActionState(upperBody, complete = false, active = activeUpper, monday = monday, busy = true),
         )
     }

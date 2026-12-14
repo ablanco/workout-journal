@@ -113,11 +113,11 @@ class JournalViewModel internal constructor(
 
     fun start(routine: Routine) {
         if (busy) return
-        val started = moment()
-        val monday = Instant.ofEpochMilli(started.wallMillis).atZone(zone()).toLocalDate().monday().toString()
+        val started = now()
+        val monday = Instant.ofEpochMilli(started.wallMillis).atZone(zone()).toLocalDate().monday()
         val current = active
         if (current != null) {
-            if (current.routine.id == routine.id && current.monday == monday) {
+            if (current.isFor(routine, monday)) {
                 navigate(Screen.Workout)
             }
             return
@@ -126,19 +126,17 @@ class JournalViewModel internal constructor(
             null,
             WorkoutSession(
                 routine = routine,
-                monday = monday,
+                monday = monday.toString(),
                 startedAt = started.wallMillis,
                 startedElapsed = started.elapsedMillis,
             ),
         )
     }
 
-    private fun moment() = now()
-
-    fun startSet(session: WorkoutSession) = save(session, session.startSet(moment()))
-    fun finishSet(session: WorkoutSession) = save(session, session.finishSet(moment().elapsedMillis))
+    fun startSet(session: WorkoutSession) = save(session, session.startSet(now()))
+    fun finishSet(session: WorkoutSession) = save(session, session.finishSet(now().elapsedMillis))
     fun confirm(session: WorkoutSession, reps: Int) = save(session, session.confirm(reps))
-    fun finish(session: WorkoutSession) = save(session, session.finish(moment().elapsedMillis))
+    fun finish(session: WorkoutSession) = save(session, session.finish(now().elapsedMillis))
 
     private fun save(previous: WorkoutSession?, next: WorkoutSession) = runOperation {
         updateGuide(null)

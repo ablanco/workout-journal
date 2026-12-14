@@ -18,14 +18,27 @@ import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.graphics.drawscope.translate
 import java.util.Locale
 
-enum class EquipmentArt {
-    Dumbbell,
-    Pair,
-    Mat,
-    PushUpHandles,
-    ExpanderBand,
-    AnkleWeights,
-    All,
+internal val SquatTint = Color(0xFFE6F4CE)
+internal val PressTint = Color(0xFFDCEFEA)
+internal val BridgeTint = Color(0xFFFFEDDB)
+internal val HandleTint = Color(0xFFE2F1E8)
+internal val ExpanderTint = Color(0xFFFFF0D9)
+internal val RowTint = Color(0xFFE5F2DF)
+internal val DeadliftTint = Color(0xFFEDF2D6)
+internal val AnkleTint = Color(0xFFE1EEF4)
+internal val CoreTint = Color(0xFFFCEBDF)
+
+enum class EquipmentArt(val tint: Color) {
+    Dumbbell(SquatTint),
+    Pair(PressTint),
+    Mat(BridgeTint),
+    PushUpHandles(HandleTint),
+    ExpanderBand(ExpanderTint),
+    AnkleWeights(AnkleTint),
+}
+
+enum class RoutineArt {
+    FullBody,
     UpperBody,
     LowerBody,
 }
@@ -48,20 +61,8 @@ internal val CuffLight = Color(0xFF8CC7D4)
 internal val CuffMid = Color(0xFF4F93A6)
 internal val CuffDark = Color(0xFF285E6E)
 
-fun equipmentArt(art: ExerciseArt): EquipmentArt = when (art) {
-    ExerciseArt.GobletSquat -> EquipmentArt.Dumbbell
-    ExerciseArt.DumbbellFloorPress -> EquipmentArt.Pair
-    ExerciseArt.GluteBridge -> EquipmentArt.Mat
-    ExerciseArt.HandlePushUp -> EquipmentArt.PushUpHandles
-    ExerciseArt.ChestExpanderPullApart -> EquipmentArt.ExpanderBand
-    ExerciseArt.BentOverDumbbellRow -> EquipmentArt.Pair
-    ExerciseArt.DumbbellRomanianDeadlift -> EquipmentArt.Pair
-    ExerciseArt.AnkleWeightDonkeyKick -> EquipmentArt.AnkleWeights
-    ExerciseArt.DeadBug -> EquipmentArt.Mat
-}
-
 fun equipmentArt(exercise: Exercise): EquipmentArt =
-    exercise.guide()?.art?.let(::equipmentArt) ?: equipmentArtFromLabel(exercise.equipment)
+    exercise.guide()?.art?.equipment ?: equipmentArtFromLabel(exercise.equipment)
 
 private fun equipmentArtFromLabel(equipment: String): EquipmentArt {
     val normalized = equipment.trim().lowercase(Locale.ROOT)
@@ -75,88 +76,103 @@ private fun equipmentArtFromLabel(equipment: String): EquipmentArt {
     }
 }
 
-fun routineEquipmentArt(routine: Routine): EquipmentArt = when (routine.id) {
-    fullBody.id -> EquipmentArt.All
-    upperBody.id -> EquipmentArt.UpperBody
-    lowerBodyCore.id -> EquipmentArt.LowerBody
-    else -> EquipmentArt.All
+fun routineArt(routine: Routine): RoutineArt = when (routine.id) {
+    fullBody.id -> RoutineArt.FullBody
+    upperBody.id -> RoutineArt.UpperBody
+    lowerBodyCore.id -> RoutineArt.LowerBody
+    else -> RoutineArt.FullBody
+}
+
+@Composable
+private fun EquipmentCanvas(modifier: Modifier, content: DrawScope.() -> Unit) {
+    Canvas(modifier) {
+        translate(size.width / 2, size.height / 2) {
+            scale(size.minDimension / 120, pivot = Offset.Zero) {
+                content()
+            }
+        }
+    }
 }
 
 @Composable
 fun EquipmentIllustration(kind: EquipmentArt, modifier: Modifier) {
-    Canvas(modifier) {
-        translate(size.width / 2, size.height / 2) {
-            scale(size.minDimension / 120, pivot = Offset.Zero) {
-                when (kind) {
-                    EquipmentArt.All -> {
-                        rotate(32f, Offset.Zero) {
-                            translate(0f, -23f) { mat() }
-                        }
-                        rotate(-32f, Offset.Zero) {
-                            translate(-12f, 4f) { dumbbell() }
-                            translate(5f, 43f) { dumbbell() }
-                        }
+    EquipmentCanvas(modifier) {
+        when (kind) {
+            EquipmentArt.Dumbbell -> rotate(-35f, Offset.Zero) { dumbbell() }
+            EquipmentArt.Pair -> rotate(-30f, Offset.Zero) {
+                translate(0f, -22f) { dumbbell() }
+                translate(0f, 22f) { dumbbell() }
+            }
+            EquipmentArt.Mat -> rotate(-30f, Offset.Zero) { mat() }
+            EquipmentArt.PushUpHandles -> {
+                rotate(-16f, Offset.Zero) {
+                    translate(-14f, -18f) {
+                        scale(0.86f, 0.86f, Offset.Zero) { pushUpHandle() }
                     }
-                    EquipmentArt.UpperBody -> {
-                        rotate(-26f, Offset.Zero) {
-                            translate(4f, -25f) {
-                                scale(0.88f, 0.88f, Offset.Zero) { expanderBand() }
-                            }
-                        }
-                        rotate(12f, Offset.Zero) {
-                            translate(-16f, 20f) {
-                                scale(0.82f, 0.82f, Offset.Zero) { pushUpHandle() }
-                            }
-                        }
-                        rotate(-14f, Offset.Zero) {
-                            translate(22f, 28f) {
-                                scale(0.82f, 0.82f, Offset.Zero) { pushUpHandle() }
-                            }
-                        }
+                    translate(12f, 20f) {
+                        scale(0.86f, 0.86f, Offset.Zero) { pushUpHandle() }
                     }
-                    EquipmentArt.LowerBody -> {
-                        rotate(28f, Offset.Zero) {
-                            translate(0f, -28f) {
-                                scale(0.86f, 0.86f, Offset.Zero) { mat() }
-                            }
-                        }
-                        rotate(-26f, Offset.Zero) {
-                            translate(-16f, 20f) {
-                                scale(0.86f, 0.86f, Offset.Zero) { dumbbell() }
-                            }
-                        }
-                        rotate(16f, Offset.Zero) {
-                            translate(22f, 24f) {
-                                scale(0.85f, 0.85f, Offset.Zero) { ankleWeight() }
-                            }
-                        }
+                }
+            }
+            EquipmentArt.ExpanderBand -> rotate(-24f, Offset.Zero) { expanderBand() }
+            EquipmentArt.AnkleWeights -> {
+                rotate(-14f, Offset.Zero) {
+                    translate(-12f, -18f) {
+                        scale(0.88f, 0.88f, Offset.Zero) { ankleWeight() }
                     }
-                    EquipmentArt.Dumbbell -> rotate(-35f, Offset.Zero) { dumbbell() }
-                    EquipmentArt.Pair -> rotate(-30f, Offset.Zero) {
-                        translate(0f, -22f) { dumbbell() }
-                        translate(0f, 22f) { dumbbell() }
+                    translate(14f, 18f) {
+                        scale(0.88f, 0.88f, Offset.Zero) { ankleWeight() }
                     }
-                    EquipmentArt.Mat -> rotate(-30f, Offset.Zero) { mat() }
-                    EquipmentArt.PushUpHandles -> {
-                        rotate(-16f, Offset.Zero) {
-                            translate(-14f, -18f) {
-                                scale(0.86f, 0.86f, Offset.Zero) { pushUpHandle() }
-                            }
-                            translate(12f, 20f) {
-                                scale(0.86f, 0.86f, Offset.Zero) { pushUpHandle() }
-                            }
-                        }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+fun RoutineIllustration(kind: RoutineArt, modifier: Modifier) {
+    EquipmentCanvas(modifier) {
+        when (kind) {
+            RoutineArt.FullBody -> {
+                rotate(32f, Offset.Zero) {
+                    translate(0f, -23f) { mat() }
+                }
+                rotate(-32f, Offset.Zero) {
+                    translate(-12f, 4f) { dumbbell() }
+                    translate(5f, 43f) { dumbbell() }
+                }
+            }
+            RoutineArt.UpperBody -> {
+                rotate(-26f, Offset.Zero) {
+                    translate(4f, -25f) {
+                        scale(0.88f, 0.88f, Offset.Zero) { expanderBand() }
                     }
-                    EquipmentArt.ExpanderBand -> rotate(-24f, Offset.Zero) { expanderBand() }
-                    EquipmentArt.AnkleWeights -> {
-                        rotate(-14f, Offset.Zero) {
-                            translate(-12f, -18f) {
-                                scale(0.88f, 0.88f, Offset.Zero) { ankleWeight() }
-                            }
-                            translate(14f, 18f) {
-                                scale(0.88f, 0.88f, Offset.Zero) { ankleWeight() }
-                            }
-                        }
+                }
+                rotate(12f, Offset.Zero) {
+                    translate(-16f, 20f) {
+                        scale(0.82f, 0.82f, Offset.Zero) { pushUpHandle() }
+                    }
+                }
+                rotate(-14f, Offset.Zero) {
+                    translate(22f, 28f) {
+                        scale(0.82f, 0.82f, Offset.Zero) { pushUpHandle() }
+                    }
+                }
+            }
+            RoutineArt.LowerBody -> {
+                rotate(28f, Offset.Zero) {
+                    translate(0f, -28f) {
+                        scale(0.86f, 0.86f, Offset.Zero) { mat() }
+                    }
+                }
+                rotate(-26f, Offset.Zero) {
+                    translate(-16f, 20f) {
+                        scale(0.86f, 0.86f, Offset.Zero) { dumbbell() }
+                    }
+                }
+                rotate(16f, Offset.Zero) {
+                    translate(22f, 24f) {
+                        scale(0.85f, 0.85f, Offset.Zero) { ankleWeight() }
                     }
                 }
             }

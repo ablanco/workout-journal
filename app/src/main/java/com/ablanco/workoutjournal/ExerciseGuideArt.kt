@@ -25,38 +25,6 @@ private val FigureFar = Color(0xFF477265)
 private val GroundLine = Color(0x2A163E34)
 private val MotionAccent = Color(0xFF4E8635)
 
-internal val SquatTint = Color(0xFFE6F4CE)
-internal val PressTint = Color(0xFFDCEFEA)
-internal val BridgeTint = Color(0xFFFFEDDB)
-internal val HandleTint = Color(0xFFE2F1E8)
-internal val ExpanderTint = Color(0xFFFFF0D9)
-internal val RowTint = Color(0xFFE5F2DF)
-internal val DeadliftTint = Color(0xFFEDF2D6)
-internal val AnkleTint = Color(0xFFE1EEF4)
-internal val CoreTint = Color(0xFFFCEBDF)
-
-fun guideIllustrationTint(art: ExerciseArt): Color = when (art) {
-    ExerciseArt.GobletSquat -> SquatTint
-    ExerciseArt.DumbbellFloorPress -> PressTint
-    ExerciseArt.GluteBridge -> BridgeTint
-    ExerciseArt.HandlePushUp -> HandleTint
-    ExerciseArt.ChestExpanderPullApart -> ExpanderTint
-    ExerciseArt.BentOverDumbbellRow -> RowTint
-    ExerciseArt.DumbbellRomanianDeadlift -> DeadliftTint
-    ExerciseArt.AnkleWeightDonkeyKick -> AnkleTint
-    ExerciseArt.DeadBug -> CoreTint
-}
-
-fun equipmentTint(equipment: EquipmentArt): Color = when (equipment) {
-    EquipmentArt.Dumbbell -> SquatTint
-    EquipmentArt.Pair -> PressTint
-    EquipmentArt.Mat -> BridgeTint
-    EquipmentArt.PushUpHandles -> HandleTint
-    EquipmentArt.ExpanderBand -> ExpanderTint
-    EquipmentArt.AnkleWeights -> AnkleTint
-    EquipmentArt.All, EquipmentArt.UpperBody, EquipmentArt.LowerBody -> SquatTint
-}
-
 @Composable
 fun ExerciseIllustration(art: ExerciseArt, step: GuideStep, modifier: Modifier = Modifier) {
     Canvas(modifier) {
@@ -573,24 +541,24 @@ private fun DrawScope.deadBugStart() {
     limb(listOf(Offset(85f, 81f), Offset(86f, 56f), Offset(112f, 56f)), 7.5f, FigureFar)
     // Supine torso & head
     limb(listOf(Offset(48f, 82f), Offset(82f, 82f)), 11.5f, FigureNear)
-    drawCircle(FigureNear, radius = 7.5f, center = Offset(34f, 79f))
+    drawCircle(FigureNear, radius = 7.5f, center = Offset(34f, 80.5f))
     // Near upright arm & near tabletop leg
-    limb(listOf(Offset(47f, 82f), Offset(47f, 47f)), 6f, FigureNear)
+    limb(listOf(Offset(47f, 82f), Offset(47f, 46f)), 6f, FigureNear)
     limb(listOf(Offset(80f, 82f), Offset(80f, 57f), Offset(106f, 57f)), 8f, FigureNear)
 }
 
 private fun DrawScope.deadBugMovement() {
     flatMat()
-    // Stationary arm vertical & stationary leg in 90-degree tabletop
-    limb(listOf(Offset(52f, 81f), Offset(54f, 48f)), 5.5f, FigureFar)
-    limb(listOf(Offset(84f, 81f), Offset(85f, 56f), Offset(109f, 56f)), 7.5f, FigureFar)
+    // Far arm extending overhead (clean separation from head) & far stationary leg in 90-degree tabletop
+    limb(listOf(Offset(51f, 77f), Offset(19f, 50f)), 5.5f, FigureFar)
+    limb(listOf(Offset(84f, 81f), Offset(85f, 56f), Offset(110f, 56f)), 7.5f, FigureFar)
     // Supine torso & head
     limb(listOf(Offset(48f, 82f), Offset(82f, 82f)), 11.5f, FigureNear)
-    drawCircle(FigureNear, radius = 7.5f, center = Offset(34f, 79f))
-    // Opposite extending arm overhead & opposite extending leg low above mat
-    limb(listOf(Offset(47f, 82f), Offset(20f, 62f)), 6f, FigureNear)
-    limb(listOf(Offset(80f, 82f), Offset(133f, 78f)), 8f, FigureNear)
-    // Opposing outward motion arrows in clear open space
-    arrow(start = Offset(40f, 50f), end = Offset(18f, 50f))
-    arrow(start = Offset(114f, 68f), end = Offset(136f, 68f))
+    drawCircle(FigureNear, radius = 7.5f, center = Offset(34f, 80.5f))
+    // Near stationary arm vertical & opposite near leg extending straight low above mat
+    limb(listOf(Offset(47f, 82f), Offset(47f, 46f)), 6f, FigureNear)
+    limb(listOf(Offset(80f, 82f), Offset(131f, 78f)), 8f, FigureNear)
+    // Opposing outward motion arrows above the opposite extending arm and leg
+    arrow(start = Offset(39f, 35f), end = Offset(18f, 35f))
+    arrow(start = Offset(116f, 65f), end = Offset(137f, 65f))
 }

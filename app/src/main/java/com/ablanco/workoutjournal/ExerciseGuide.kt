@@ -1,18 +1,19 @@
 package com.ablanco.workoutjournal
 
+import androidx.compose.ui.graphics.Color
 import java.net.URI
 import java.util.Locale
 
-enum class ExerciseArt {
-    GobletSquat,
-    DumbbellFloorPress,
-    GluteBridge,
-    HandlePushUp,
-    ChestExpanderPullApart,
-    BentOverDumbbellRow,
-    DumbbellRomanianDeadlift,
-    AnkleWeightDonkeyKick,
-    DeadBug,
+enum class ExerciseArt(val equipment: EquipmentArt, val tint: Color) {
+    GobletSquat(EquipmentArt.Dumbbell, SquatTint),
+    DumbbellFloorPress(EquipmentArt.Pair, PressTint),
+    GluteBridge(EquipmentArt.Mat, BridgeTint),
+    HandlePushUp(EquipmentArt.PushUpHandles, HandleTint),
+    ChestExpanderPullApart(EquipmentArt.ExpanderBand, ExpanderTint),
+    BentOverDumbbellRow(EquipmentArt.Pair, RowTint),
+    DumbbellRomanianDeadlift(EquipmentArt.Pair, DeadliftTint),
+    AnkleWeightDonkeyKick(EquipmentArt.AnkleWeights, AnkleTint),
+    DeadBug(EquipmentArt.Mat, CoreTint),
 }
 
 enum class GuideStep { Start, Movement }
@@ -333,7 +334,7 @@ private val builtInGuides = listOf(
                 "Return smoothly to tabletop and alternate sides for 6 reps per side (12 reps total).",
             ),
             illustrationDescription =
-                "Movement illustration for dead bug: lying on back on the mat with one arm reaching overhead and the opposite leg extended low above the mat while the other limbs remain upright, with opposing outward arrows.",
+                "Movement illustration for dead bug: lying on back on the mat with one arm reaching overhead and the opposite leg extended straight low above the mat while the other arm stays raised vertically and the other leg stays bent at 90 degrees, with opposing outward arrows above the extending arm and leg.",
         ),
         cues = listOf(
             "Keep your lower back gently pressed into the mat throughout the entire movement.",

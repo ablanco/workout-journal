@@ -122,6 +122,9 @@ data class WorkoutSession(
         return copy(sets = sets + logged, timer = null)
     }
 
+    fun isFor(routine: Routine, monday: LocalDate): Boolean =
+        this.routine.id == routine.id && this.monday == monday.toString()
+
     fun finish(now: Long): WorkoutSession {
         check(duration == null && timer == null)
         return copy(duration = elapsed(now))
@@ -129,11 +132,8 @@ data class WorkoutSession(
 }
 
 fun List<WorkoutSession>.isComplete(routine: Routine, monday: LocalDate) = any {
-    it.routine.id == routine.id && it.monday == monday.toString() && it.complete
+    it.isFor(routine, monday) && it.complete
 }
 
 fun List<WorkoutSession>.completedRoutineCount(plan: List<Routine>, monday: LocalDate): Int =
     plan.count { isComplete(it, monday) }
-
-fun List<WorkoutSession>.pendingRoutines(plan: List<Routine>, monday: LocalDate): List<Routine> =
-    plan.filterNot { isComplete(it, monday) }

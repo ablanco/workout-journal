@@ -32,6 +32,7 @@ import kotlinx.coroutines.delay
 
 internal data class RoutineActionState(
     val label: String,
+    val contentDescription: String,
     val enabled: Boolean,
     val resumesActive: Boolean,
 )
@@ -50,14 +51,19 @@ internal fun routineActionState(
     monday: LocalDate,
     busy: Boolean,
 ): RoutineActionState {
-    val resumesActive = active != null && active.routine.id == routine.id && active.monday == monday.toString()
-    val label = when {
-        resumesActive -> "Continue workout"
-        complete -> "Repeat workout"
-        else -> "Start workout"
+    val resumesActive = active?.isFor(routine, monday) == true
+    val (label, contentDescription) = when {
+        resumesActive -> "Continue workout" to "Continue ${routine.name}"
+        complete -> "Repeat workout" to "Repeat ${routine.name}"
+        else -> "Start workout" to "Start ${routine.name}"
     }
     val enabled = !busy && (active == null || resumesActive)
-    return RoutineActionState(label = label, enabled = enabled, resumesActive = resumesActive)
+    return RoutineActionState(
+        label = label,
+        contentDescription = contentDescription,
+        enabled = enabled,
+        resumesActive = resumesActive,
+    )
 }
 
 @Composable
@@ -190,7 +196,13 @@ private fun ActiveSessionBanner(
             )
         }
         Spacer(Modifier.height(14.dp))
-        Action("Resume workout", enabled, Icons.Default.PlayArrow, onResume)
+        Action(
+            label = "Resume workout",
+            enabled = enabled,
+            icon = Icons.Default.PlayArrow,
+            contentDescription = "Resume ${active.routine.name}",
+            onClick = onResume,
+        )
     }
 }
 
@@ -245,8 +257,8 @@ private fun RoutineCard(
                     )
                 }
                 Spacer(Modifier.width(12.dp))
-                EquipmentIllustration(
-                    routineEquipmentArt(routine),
+                RoutineIllustration(
+                    routineArt(routine),
                     Modifier.size(80.dp),
                 )
             }
@@ -257,7 +269,12 @@ private fun RoutineCard(
         }
         HorizontalDivider(Modifier.padding(horizontal = 16.dp))
         Column(Modifier.fillMaxWidth().padding(16.dp)) {
-            Action(action.label, action.enabled, Icons.Default.PlayArrow) {
+            Action(
+                label = action.label,
+                enabled = action.enabled,
+                icon = Icons.Default.PlayArrow,
+                contentDescription = action.contentDescription,
+            ) {
                 if (action.resumesActive) onResume() else onStart()
             }
             if (active != null && !action.resumesActive) {
@@ -280,7 +297,7 @@ private fun ExerciseRow(
 ) {
     val guide = exercise.guide()
     val illustration = equipmentArt(exercise)
-    val tint = guide?.let { guideIllustrationTint(it.art) } ?: equipmentTint(illustration)
+    val tint = guide?.art?.tint ?: illustration.tint
     val hasGuide = guide != null
     val rowModifier = Modifier
         .fillMaxWidth()
