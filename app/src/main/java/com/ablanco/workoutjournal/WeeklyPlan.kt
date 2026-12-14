@@ -118,15 +118,19 @@ fun WeeklyPlan(model: JournalViewModel) {
         }
     }
     val monday = today.monday()
-    val todayRoutine = routineFor(today.dayOfWeek)
+    val plan = weeklyPlanFor(today)
+    val weekRoutines = plan.routines
+    val todayRoutine = routineFor(today)
     val active = model.active
-    val completedCount = model.history.completedRoutineCount(routines, monday)
+    val completedCount = model.history.completedRoutineCount(weekRoutines, monday)
     val showSeparateActiveBanner =
         active != null && (todayRoutine == null || !active.isFor(todayRoutine, monday))
-    var previewDayName by rememberSaveable { mutableStateOf<String?>(null) }
+    var previewDayName by rememberSaveable(monday) { mutableStateOf<String?>(null) }
     val previewDay = previewDayName
         ?.let { runCatching { DayOfWeek.valueOf(it) }.getOrNull() }
-        ?.takeIf { it != today.dayOfWeek && routineFor(it) != null }
+        ?.takeIf { day ->
+            day != today.dayOfWeek && plan.schedule.any { it.day == day && it.routine != null }
+        }
 
     Column(
         Modifier
@@ -145,11 +149,11 @@ fun WeeklyPlan(model: JournalViewModel) {
         }
         Spacer(Modifier.height(18.dp))
         PageTitle("Weekly plan")
-        Text(weekLabel(monday), Modifier.padding(top = 5.dp), color = Muted)
+        Text("${weekLabel(monday)}  ·  ${plan.label}", Modifier.padding(top = 5.dp), color = Muted)
         Spacer(Modifier.height(14.dp))
         WeeklyProgressCard(
             completedCount = completedCount,
-            completedByRoutine = routines.map { model.history.isComplete(it, monday) },
+            completedByRoutine = weekRoutines.map { model.history.isComplete(it, monday) },
         )
         if (showSeparateActiveBanner) {
             Spacer(Modifier.height(16.dp))
@@ -185,7 +189,7 @@ fun WeeklyPlan(model: JournalViewModel) {
         }
         Spacer(Modifier.height(10.dp))
         WeeklyOverviewCard(
-            schedule = weeklySchedule,
+            schedule = plan.schedule,
             today = today.dayOfWeek,
             previewDay = previewDay,
             history = model.history,

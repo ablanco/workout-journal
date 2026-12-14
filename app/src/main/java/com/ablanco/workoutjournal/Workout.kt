@@ -4,6 +4,7 @@ import androidx.room.Entity
 import androidx.room.PrimaryKey
 import java.time.DayOfWeek
 import java.time.LocalDate
+import java.time.temporal.ChronoUnit
 import java.time.temporal.TemporalAdjusters
 import kotlinx.serialization.Serializable
 
@@ -56,26 +57,89 @@ val lowerBodyCore = Routine(
     ),
 )
 
-data class PlannedDay(val day: DayOfWeek, val routine: Routine?)
-
-val weeklySchedule = listOf(
-    PlannedDay(DayOfWeek.MONDAY, fullBody),
-    PlannedDay(DayOfWeek.TUESDAY, null),
-    PlannedDay(DayOfWeek.WEDNESDAY, upperBody),
-    PlannedDay(DayOfWeek.THURSDAY, null),
-    PlannedDay(DayOfWeek.FRIDAY, lowerBodyCore),
-    PlannedDay(DayOfWeek.SATURDAY, null),
-    PlannedDay(DayOfWeek.SUNDAY, null),
+val fullBodyStability = Routine(
+    id = "full-body-b",
+    name = "Full body stability",
+    exercises = listOf(
+        Exercise("Dumbbell reverse lunge", "Dumbbells", 3, 10),
+        Exercise("Dumbbell overhead press", "Dumbbells", 3, 8),
+        Exercise("Bird dog", "Exercise mat", 3, 12),
+    ),
 )
 
-val routines = weeklySchedule.mapNotNull { it.routine }
+val upperBodyShoulders = Routine(
+    id = "upper-body-b",
+    name = "Upper body shoulders & arms",
+    exercises = listOf(
+        Exercise("Diamond push-up on handles", "Push-up handles", 3, 8),
+        Exercise("Chest expander bicep curl", "Chest expander band", 3, 12),
+        Exercise("Dumbbell lateral raise", "Dumbbells", 3, 12),
+    ),
+)
 
-fun routineFor(day: DayOfWeek): Routine? = weeklySchedule.firstOrNull { it.day == day }?.routine
+val lowerBodyGlutesCore = Routine(
+    id = "lower-body-core-b",
+    name = "Glutes, legs & core",
+    exercises = listOf(
+        Exercise("Dumbbell sumo squat", "Dumbbell", 3, 10),
+        Exercise("Ankle-weight side-lying leg lift", "Ankle weights & mat", 3, 12),
+        Exercise("Bicycle crunch", "Exercise mat", 3, 12),
+    ),
+)
+
+data class PlannedDay(val day: DayOfWeek, val routine: Routine?)
+
+data class WeeklyPlanTemplate(val label: String, val schedule: List<PlannedDay>) {
+    val routines get() = schedule.mapNotNull { it.routine }
+}
+
+val weekOnePlan = WeeklyPlanTemplate(
+    label = "Week 1 of 2",
+    schedule = listOf(
+        PlannedDay(DayOfWeek.MONDAY, fullBody),
+        PlannedDay(DayOfWeek.TUESDAY, null),
+        PlannedDay(DayOfWeek.WEDNESDAY, upperBody),
+        PlannedDay(DayOfWeek.THURSDAY, null),
+        PlannedDay(DayOfWeek.FRIDAY, lowerBodyCore),
+        PlannedDay(DayOfWeek.SATURDAY, null),
+        PlannedDay(DayOfWeek.SUNDAY, null),
+    ),
+)
+
+val weekTwoPlan = WeeklyPlanTemplate(
+    label = "Week 2 of 2",
+    schedule = listOf(
+        PlannedDay(DayOfWeek.MONDAY, fullBodyStability),
+        PlannedDay(DayOfWeek.TUESDAY, null),
+        PlannedDay(DayOfWeek.WEDNESDAY, upperBodyShoulders),
+        PlannedDay(DayOfWeek.THURSDAY, null),
+        PlannedDay(DayOfWeek.FRIDAY, lowerBodyGlutesCore),
+        PlannedDay(DayOfWeek.SATURDAY, null),
+        PlannedDay(DayOfWeek.SUNDAY, null),
+    ),
+)
+
+val weeklyPlans = listOf(weekOnePlan, weekTwoPlan)
+
+val routines = weeklyPlans.flatMap { it.routines }
+
+private val planEpochMonday = LocalDate.of(2026, 12, 7)
+
+fun weeklyPlanFor(date: LocalDate): WeeklyPlanTemplate {
+    val weeksBetween = ChronoUnit.WEEKS.between(planEpochMonday, date.monday())
+    val index = Math.floorMod(weeksBetween, weeklyPlans.size)
+    return weeklyPlans[index]
+}
+
+fun weeklySchedule(date: LocalDate): List<PlannedDay> = weeklyPlanFor(date).schedule
+
+fun routineFor(date: LocalDate): Routine? =
+    weeklySchedule(date).firstOrNull { it.day == date.dayOfWeek }?.routine
 
 fun nextPlannedDay(after: LocalDate): PlannedDay {
     for (offset in 1L..7L) {
         val candidate = after.plusDays(offset)
-        val scheduled = weeklySchedule.first { it.day == candidate.dayOfWeek }
+        val scheduled = weeklySchedule(candidate).first { it.day == candidate.dayOfWeek }
         if (scheduled.routine != null) return scheduled
     }
     error("Weekly schedule must include at least one routine")

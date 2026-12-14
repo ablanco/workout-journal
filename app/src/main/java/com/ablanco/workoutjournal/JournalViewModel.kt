@@ -123,7 +123,7 @@ class JournalViewModel internal constructor(
             }
             return
         }
-        if (routineFor(today.dayOfWeek)?.id != routine.id) return
+        if (routineFor(today)?.id != routine.id) return
         save(
             null,
             WorkoutSession(

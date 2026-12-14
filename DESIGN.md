@@ -10,8 +10,8 @@ Workout Journal is a native Android app for following a weekly exercise plan at 
 
 ## Routines and weekly plan
 
-- The app ships with predefined routines designed around the equipment available at home. Available equipment includes dumbbells, push-up handles, chest expander bands, ankle weights, and an exercise mat. The routines and their exercises, sets, and target repetitions will be defined during development.
-- The built-in plan repeats every Monday in the device's local time zone, scheduling one distinct routine on Monday, Wednesday, and Friday with rest days in between and 3 sets per exercise. The weekly plan shows today's scheduled routine as the only startable workout (or a rest day when none is scheduled), alongside a compact Monday-to-Sunday overview of each day's routine and status where other scheduled days can be opened to inspect their exercises and guides.
+- The app ships with predefined routines designed around the equipment available at home. Available equipment includes dumbbells, push-up handles, chest expander bands, ankle weights, and an exercise mat. The catalog defines 6 distinct routines (18 exercises total, 3 sets per exercise) split into two alternating weekly plans (Week 1 of 2 and Week 2 of 2).
+- The built-in plan alternates between Week 1 and Week 2 every Monday in the device's local time zone, scheduling one distinct routine on Monday, Wednesday, and Friday with rest days in between. The weekly plan shows which week is active along with today's scheduled routine as the only startable workout (or a rest day pointing to the next scheduled workout, crossing week boundaries smoothly), alongside a compact Monday-to-Sunday overview of that week's routines and statuses where other scheduled days can be opened to inspect their exercises and guides.
 - Completing all prescribed sets records the session in history and completes the planned routine the session started from. A session that starts Sunday and finishes Monday still belongs to the previous week's plan.
 - The user can repeat a routine after completing it. Each repeat is a separate history entry, and the planned routine is counted once for the week.
 

@@ -75,43 +75,103 @@ class WorkoutTest {
     }
 
     @Test
-    fun catalogShipsThreeHomeRoutinesWithThreeSetsPerExerciseOnMonWedFri() {
-        assertEquals(listOf(fullBody, upperBody, lowerBodyCore), routines)
-        assertEquals(listOf("full-body", "upper-body", "lower-body-core"), routines.map { it.id })
-        assertEquals(3, routines.map { it.id }.toSet().size)
+    fun catalogShipsSixHomeRoutinesAcrossTwoAlternatingWeeksWithThreeSetsPerExercise() {
+        assertEquals(listOf(weekOnePlan, weekTwoPlan), weeklyPlans)
+        assertEquals("Week 1 of 2", weekOnePlan.label)
+        assertEquals("Week 2 of 2", weekTwoPlan.label)
+        assertEquals(listOf(fullBody, upperBody, lowerBodyCore), weekOnePlan.routines)
+        assertEquals(listOf(fullBodyStability, upperBodyShoulders, lowerBodyGlutesCore), weekTwoPlan.routines)
+        assertEquals(
+            listOf(
+                fullBody,
+                upperBody,
+                lowerBodyCore,
+                fullBodyStability,
+                upperBodyShoulders,
+                lowerBodyGlutesCore,
+            ),
+            routines,
+        )
+        assertEquals(
+            listOf(
+                "full-body",
+                "upper-body",
+                "lower-body-core",
+                "full-body-b",
+                "upper-body-b",
+                "lower-body-core-b",
+            ),
+            routines.map { it.id },
+        )
+        assertEquals(6, routines.map { it.id }.toSet().size)
         assertEquals("Full body strength", fullBody.name)
         assertEquals(
             listOf("Goblet squat", "Dumbbell floor press", "Glute bridge"),
             fullBody.exercises.map { it.name },
         )
+        assertEquals("Full body stability", fullBodyStability.name)
+        assertEquals(
+            listOf("Dumbbell reverse lunge", "Dumbbell overhead press", "Bird dog"),
+            fullBodyStability.exercises.map { it.name },
+        )
 
         val allExercises = routines.flatMap { it.exercises }
-        assertEquals(9, allExercises.size)
-        assertEquals(9, allExercises.map { it.name }.toSet().size)
+        assertEquals(18, allExercises.size)
+        assertEquals(18, allExercises.map { it.name }.toSet().size)
         assertTrue(allExercises.all { it.sets == 3 && it.target > 0 && it.equipment.isNotBlank() })
         assertTrue(routines.all { it.totalSets == 9 })
 
-        val equipmentText = allExercises.joinToString(" ") { it.equipment.lowercase() }
-        assertTrue(equipmentText.contains("dumbbell"))
-        assertTrue(equipmentText.contains("push-up handle"))
-        assertTrue(equipmentText.contains("chest expander"))
-        assertTrue(equipmentText.contains("ankle weight"))
-        assertTrue(equipmentText.contains("mat"))
+        // Both Week 1 and Week 2 cover all 5 home equipment types.
+        for (plan in weeklyPlans) {
+            assertEquals(DayOfWeek.entries, plan.schedule.map { it.day })
+            val equipmentText = plan.routines.flatMap { it.exercises }.joinToString(" ") { it.equipment.lowercase() }
+            assertTrue(equipmentText.contains("dumbbell"))
+            assertTrue(equipmentText.contains("push-up handle"))
+            assertTrue(equipmentText.contains("chest expander"))
+            assertTrue(equipmentText.contains("ankle weight"))
+            assertTrue(equipmentText.contains("mat"))
+        }
 
-        assertEquals(DayOfWeek.entries, weeklySchedule.map { it.day })
-        assertEquals(fullBody, routineFor(DayOfWeek.MONDAY))
-        assertNull(routineFor(DayOfWeek.TUESDAY))
-        assertEquals(upperBody, routineFor(DayOfWeek.WEDNESDAY))
-        assertNull(routineFor(DayOfWeek.THURSDAY))
-        assertEquals(lowerBodyCore, routineFor(DayOfWeek.FRIDAY))
-        assertNull(routineFor(DayOfWeek.SATURDAY))
-        assertNull(routineFor(DayOfWeek.SUNDAY))
+        // Week 1 (epoch Monday 2026-12-07) daily schedule.
+        assertEquals(weekOnePlan, weeklyPlanFor(monday))
+        assertEquals(weekOnePlan, weeklyPlanFor(sunday))
+        assertEquals(fullBody, routineFor(LocalDate.of(2026, 12, 7)))
+        assertNull(routineFor(LocalDate.of(2026, 12, 8)))
+        assertEquals(upperBody, routineFor(LocalDate.of(2026, 12, 9)))
+        assertNull(routineFor(LocalDate.of(2026, 12, 10)))
+        assertEquals(lowerBodyCore, routineFor(LocalDate.of(2026, 12, 11)))
+        assertNull(routineFor(LocalDate.of(2026, 12, 12)))
+        assertNull(routineFor(LocalDate.of(2026, 12, 13)))
 
-        // Next scheduled training day from each rest day.
+        // Week 2 (2026-12-14) daily schedule.
+        val weekTwoMonday = monday.plusWeeks(1)
+        assertEquals(weekTwoPlan, weeklyPlanFor(weekTwoMonday))
+        assertEquals(weekTwoPlan, weeklyPlanFor(weekTwoMonday.plusDays(6)))
+        assertEquals(fullBodyStability, routineFor(LocalDate.of(2026, 12, 14)))
+        assertNull(routineFor(LocalDate.of(2026, 12, 15)))
+        assertEquals(upperBodyShoulders, routineFor(LocalDate.of(2026, 12, 16)))
+        assertNull(routineFor(LocalDate.of(2026, 12, 17)))
+        assertEquals(lowerBodyGlutesCore, routineFor(LocalDate.of(2026, 12, 18)))
+        assertNull(routineFor(LocalDate.of(2026, 12, 19)))
+        assertNull(routineFor(LocalDate.of(2026, 12, 20)))
+
+        // Deterministic alternation across past and future weeks.
+        assertEquals(weekOnePlan, weeklyPlanFor(monday.minusWeeks(2)))
+        assertEquals(weekTwoPlan, weeklyPlanFor(monday.minusWeeks(1)))
+        assertEquals(weekTwoPlan, weeklyPlanFor(monday.minusDays(1))) // Sunday before epoch -> Week 2
+        assertEquals(weekOnePlan, weeklyPlanFor(monday.plusWeeks(2)))
+        assertEquals(weekTwoPlan, weeklyPlanFor(monday.plusWeeks(3)))
+
+        // Next scheduled training day across Week 1, Week 2, and both weekend week boundaries.
         assertEquals(PlannedDay(DayOfWeek.WEDNESDAY, upperBody), nextPlannedDay(LocalDate.of(2026, 12, 8)))
         assertEquals(PlannedDay(DayOfWeek.FRIDAY, lowerBodyCore), nextPlannedDay(LocalDate.of(2026, 12, 10)))
-        assertEquals(PlannedDay(DayOfWeek.MONDAY, fullBody), nextPlannedDay(LocalDate.of(2026, 12, 12)))
-        assertEquals(PlannedDay(DayOfWeek.MONDAY, fullBody), nextPlannedDay(LocalDate.of(2026, 12, 13)))
+        assertEquals(PlannedDay(DayOfWeek.MONDAY, fullBodyStability), nextPlannedDay(LocalDate.of(2026, 12, 12)))
+        assertEquals(PlannedDay(DayOfWeek.MONDAY, fullBodyStability), nextPlannedDay(LocalDate.of(2026, 12, 13)))
+
+        assertEquals(PlannedDay(DayOfWeek.WEDNESDAY, upperBodyShoulders), nextPlannedDay(LocalDate.of(2026, 12, 15)))
+        assertEquals(PlannedDay(DayOfWeek.FRIDAY, lowerBodyGlutesCore), nextPlannedDay(LocalDate.of(2026, 12, 17)))
+        assertEquals(PlannedDay(DayOfWeek.MONDAY, fullBody), nextPlannedDay(LocalDate.of(2026, 12, 19)))
+        assertEquals(PlannedDay(DayOfWeek.MONDAY, fullBody), nextPlannedDay(LocalDate.of(2026, 12, 20)))
     }
 
     @Test
@@ -133,7 +193,8 @@ class WorkoutTest {
         assertTrue(history.isComplete(upperBody, monday))
         assertFalse(history.isComplete(fullBody, monday))
         assertFalse(history.isComplete(lowerBodyCore, monday))
-        assertEquals(1, history.completedRoutineCount(routines, monday))
+        assertEquals(1, history.completedRoutineCount(weekOnePlan.routines, monday))
+        assertEquals(0, history.completedRoutineCount(weekTwoPlan.routines, monday.plusWeeks(1)))
 
         val fullCompleted = perform(fullBody, monday, List(fullBody.totalSets) { 8 }).copy(id = 5)
         val lowerCompleted = perform(lowerBodyCore, monday, List(lowerBodyCore.totalSets) { 10 }).copy(id = 6)
@@ -142,7 +203,17 @@ class WorkoutTest {
         assertTrue(allDone.isComplete(fullBody, monday))
         assertTrue(allDone.isComplete(upperBody, monday))
         assertTrue(allDone.isComplete(lowerBodyCore, monday))
-        assertEquals(3, allDone.completedRoutineCount(routines, monday))
+        assertEquals(3, allDone.completedRoutineCount(weekOnePlan.routines, monday))
+        assertEquals(0, allDone.completedRoutineCount(weekTwoPlan.routines, monday.plusWeeks(1)))
+
+        // Completing Week 2 routines is isolated to Week 2 and does not affect Week 1.
+        val weekTwoMonday = monday.plusWeeks(1)
+        val weekTwoFull = perform(fullBodyStability, weekTwoMonday, List(fullBodyStability.totalSets) { 10 }).copy(id = 7)
+        val combined = allDone + weekTwoFull
+        assertEquals(3, combined.completedRoutineCount(weekOnePlan.routines, monday))
+        assertEquals(1, combined.completedRoutineCount(weekTwoPlan.routines, weekTwoMonday))
+        assertTrue(combined.isComplete(fullBodyStability, weekTwoMonday))
+        assertFalse(combined.isComplete(fullBodyStability, monday))
     }
 
     @Test
@@ -156,11 +227,12 @@ class WorkoutTest {
         assertFalse(history.isComplete(fullBody, monday))
         assertTrue(history.isComplete(upperBody, monday))
         assertTrue(history.isComplete(lowerBodyCore, monday))
-        assertEquals(2, history.completedRoutineCount(routines, monday))
+        assertEquals(2, history.completedRoutineCount(weekOnePlan.routines, monday))
         assertFalse(history.isComplete(fullBody, nextMonday))
         assertFalse(history.isComplete(upperBody, nextMonday))
         assertFalse(history.isComplete(lowerBodyCore, nextMonday))
-        assertEquals(0, history.completedRoutineCount(routines, nextMonday))
+        assertFalse(history.isComplete(fullBodyStability, nextMonday))
+        assertEquals(0, history.completedRoutineCount(weekTwoPlan.routines, nextMonday))
     }
 
     @Test
@@ -223,18 +295,20 @@ class WorkoutTest {
         model.start(fullBody)
         model.start(upperBody)
         model.start(lowerBodyCore)
+        model.start(upperBodyShoulders)
         model.resume()
         assertEquals(Screen.Plan, model.screen)
         assertNull(model.active)
         assertEquals(0, dao.saveCalls)
 
-        // Training day (Wednesday -> Upper body push & pull): starting another day's routine is ignored.
+        // Training day (Week 1 Wednesday -> Upper body push & pull): starting another day's or Week 2's routine is ignored.
         currentMoment = Moment(
             wallMillis = ZonedDateTime.of(wednesday, LocalTime.of(18, 0), zone).toInstant().toEpochMilli(),
             elapsedMillis = 5_000L,
         )
         model.start(fullBody)
         model.start(lowerBodyCore)
+        model.start(upperBodyShoulders)
         assertEquals(Screen.Plan, model.screen)
         assertNull(model.active)
         assertEquals(0, dao.saveCalls)
@@ -271,6 +345,41 @@ class WorkoutTest {
     }
 
     @Test
+    fun weekTwoDaysAllowWeekTwoRoutinesAndRejectWeekOneRoutines() {
+        val zone = ZoneId.of("Europe/Madrid")
+        val weekTwoMonday = LocalDate.of(2026, 12, 14)
+        val weekTwoWednesday = LocalDate.of(2026, 12, 16)
+        var currentMoment = Moment(
+            wallMillis = ZonedDateTime.of(weekTwoWednesday, LocalTime.of(18, 0), zone).toInstant().toEpochMilli(),
+            elapsedMillis = 5_000L,
+        )
+        val dao = FakeSessionDao()
+        val model = JournalViewModel(
+            dao = dao,
+            savedState = SavedStateHandle(),
+            scope = CoroutineScope(Dispatchers.Unconfined),
+            now = { currentMoment },
+            zone = { zone },
+        )
+
+        // Week 2 Wednesday schedules upperBodyShoulders; Week 1 Wednesday (upperBody) and other routines are rejected.
+        model.start(upperBody)
+        model.start(fullBody)
+        model.start(fullBodyStability)
+        model.start(lowerBodyGlutesCore)
+        assertEquals(Screen.Plan, model.screen)
+        assertNull(model.active)
+        assertEquals(0, dao.saveCalls)
+
+        // Starting Week 2 Wednesday's routine succeeds and pins to Week 2's Monday.
+        model.start(upperBodyShoulders)
+        assertEquals(Screen.Workout, model.screen)
+        assertEquals(upperBodyShoulders, model.active?.routine)
+        assertEquals(weekTwoMonday.toString(), model.active?.monday)
+        assertEquals(1, dao.saveCalls)
+    }
+
+    @Test
     fun fridaySessionFinishedOnMondayCreditsOnlyItsRoutineInPreviousWeek() {
         val zone = ZoneId.of("Europe/Madrid")
         val friday = LocalDate.of(2026, 12, 11)
@@ -290,7 +399,7 @@ class WorkoutTest {
         model.start(lowerBodyCore)
         assertEquals(monday.toString(), model.active?.monday)
 
-        // Cross into next Monday (when fullBody is scheduled).
+        // Cross into next Monday (Week 2, when fullBodyStability is scheduled).
         val nextMonday = sunday.plusDays(1)
         val mondayWall = ZonedDateTime.of(nextMonday, LocalTime.of(0, 5), zone).toInstant().toEpochMilli()
         currentMoment = Moment(mondayWall, 610_000L)
@@ -298,6 +407,7 @@ class WorkoutTest {
         // Navigating to Plan on Monday cannot start next week's routine while previous week's session is active;
         // resume() still returns to the previous week's active session.
         model.navigate(Screen.Plan)
+        model.start(fullBodyStability)
         model.start(fullBody)
         model.start(lowerBodyCore)
         assertEquals(Screen.Plan, model.screen)
@@ -325,7 +435,8 @@ class WorkoutTest {
         assertTrue(model.history.isComplete(lowerBodyCore, monday))
         assertFalse(model.history.isComplete(fullBody, monday))
         assertFalse(model.history.isComplete(upperBody, monday))
-        assertEquals(0, model.history.completedRoutineCount(routines, nextMonday))
+        assertEquals(1, model.history.completedRoutineCount(weekOnePlan.routines, monday))
+        assertEquals(0, model.history.completedRoutineCount(weekTwoPlan.routines, nextMonday))
     }
 
     @Test
@@ -387,7 +498,7 @@ class WorkoutTest {
                 DayOverviewStatus.Rest,
                 DayOverviewStatus.Rest,
             ),
-            weeklySchedule.map { dayOverviewStatus(it, listOf(completedFull), activeUpper, monday) },
+            weeklySchedule(monday).map { dayOverviewStatus(it, listOf(completedFull), activeUpper, monday) },
         )
 
         // No active session: pending -> Start, complete -> Repeat.
@@ -435,11 +546,11 @@ class WorkoutTest {
         assertEquals(
             RoutineActionState(
                 label = "Start workout",
-                contentDescription = "Start Upper body push & pull",
+                contentDescription = "Start Full body stability",
                 enabled = false,
                 resumesActive = false,
             ),
-            routineActionState(upperBody, complete = false, active = activeUpper, monday = nextMonday, busy = false),
+            routineActionState(fullBodyStability, complete = false, active = activeUpper, monday = nextMonday, busy = false),
         )
 
         // Busy disables actions even when otherwise active.
@@ -456,10 +567,11 @@ class WorkoutTest {
 
     @Test
     fun previewingNonTodayScheduledDaysTogglesDetailsAndSkipsTodayAndRestDays() {
-        val mon = weeklySchedule.first { it.day == DayOfWeek.MONDAY }
-        val tue = weeklySchedule.first { it.day == DayOfWeek.TUESDAY }
-        val wed = weeklySchedule.first { it.day == DayOfWeek.WEDNESDAY }
-        val fri = weeklySchedule.first { it.day == DayOfWeek.FRIDAY }
+        val schedule = weeklySchedule(monday)
+        val mon = schedule.first { it.day == DayOfWeek.MONDAY }
+        val tue = schedule.first { it.day == DayOfWeek.TUESDAY }
+        val wed = schedule.first { it.day == DayOfWeek.WEDNESDAY }
+        val fri = schedule.first { it.day == DayOfWeek.FRIDAY }
 
         // On Monday: Wednesday and Friday can be previewed; Monday (today) and Tuesday (rest) cannot.
         assertFalse(canPreviewDay(mon, today = DayOfWeek.MONDAY))

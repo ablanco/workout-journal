@@ -12,7 +12,8 @@ class ExerciseGuideTest {
     @Test
     fun everyBuiltInExerciseHasACompleteOfflineGuide() {
         val allExercises = routines.flatMap { it.exercises }
-        assertEquals(9, allExercises.size)
+        assertEquals(6, routines.size)
+        assertEquals(18, allExercises.size)
 
         val guides = allExercises.map { exercise ->
             val guide = exercise.guide()
@@ -51,6 +52,7 @@ class ExerciseGuideTest {
     @Test
     fun builtInGuidesProvideVerifiedExternalYoutubeVideoLinks() {
         val allExercises = routines.flatMap { it.exercises }
+        assertEquals(18, allExercises.size)
         val urls = allExercises.map { exercise ->
             val video = checkNotNull(exercise.guide()?.video) {
                 "Expected verified technique video for ${exercise.name}"
@@ -72,17 +74,29 @@ class ExerciseGuideTest {
         assertEquals(RoutineArt.FullBody, routineArt(fullBody))
         assertEquals(RoutineArt.UpperBody, routineArt(upperBody))
         assertEquals(RoutineArt.LowerBody, routineArt(lowerBodyCore))
+        assertEquals(RoutineArt.FullBody, routineArt(fullBodyStability))
+        assertEquals(RoutineArt.UpperBody, routineArt(upperBodyShoulders))
+        assertEquals(RoutineArt.LowerBody, routineArt(lowerBodyGlutesCore))
         assertEquals(RoutineArt.FullBody, routineArt(Routine("custom", "Custom", emptyList())))
 
-        assertEquals(EquipmentArt.Dumbbell, equipmentArt(Exercise("Goblet squat", "Dumbbell", 2, 10)))
-        assertEquals(EquipmentArt.Pair, equipmentArt(Exercise("Dumbbell floor press", "Dumbbells & mat", 2, 8)))
-        assertEquals(EquipmentArt.Mat, equipmentArt(Exercise("Glute bridge", "Exercise mat", 2, 12)))
-        assertEquals(EquipmentArt.PushUpHandles, equipmentArt(Exercise("Push-up on handles", "Push-up handles", 2, 10)))
-        assertEquals(EquipmentArt.ExpanderBand, equipmentArt(Exercise("Chest expander pull-apart", "Chest expander band", 2, 12)))
-        assertEquals(EquipmentArt.Pair, equipmentArt(Exercise("Bent-over dumbbell row", "Dumbbells", 2, 10)))
-        assertEquals(EquipmentArt.Pair, equipmentArt(Exercise("Dumbbell Romanian deadlift", "Dumbbells", 2, 10)))
-        assertEquals(EquipmentArt.AnkleWeights, equipmentArt(Exercise("Ankle-weight donkey kick", "Ankle weights & mat", 2, 12)))
-        assertEquals(EquipmentArt.Mat, equipmentArt(Exercise("Dead bug", "Exercise mat", 2, 12)))
+        assertEquals(EquipmentArt.Dumbbell, equipmentArt(Exercise("Goblet squat", "Dumbbell", 3, 10)))
+        assertEquals(EquipmentArt.Pair, equipmentArt(Exercise("Dumbbell floor press", "Dumbbells & mat", 3, 8)))
+        assertEquals(EquipmentArt.Mat, equipmentArt(Exercise("Glute bridge", "Exercise mat", 3, 12)))
+        assertEquals(EquipmentArt.PushUpHandles, equipmentArt(Exercise("Push-up on handles", "Push-up handles", 3, 10)))
+        assertEquals(EquipmentArt.ExpanderBand, equipmentArt(Exercise("Chest expander pull-apart", "Chest expander band", 3, 12)))
+        assertEquals(EquipmentArt.Pair, equipmentArt(Exercise("Bent-over dumbbell row", "Dumbbells", 3, 10)))
+        assertEquals(EquipmentArt.Pair, equipmentArt(Exercise("Dumbbell Romanian deadlift", "Dumbbells", 3, 10)))
+        assertEquals(EquipmentArt.AnkleWeights, equipmentArt(Exercise("Ankle-weight donkey kick", "Ankle weights & mat", 3, 12)))
+        assertEquals(EquipmentArt.Mat, equipmentArt(Exercise("Dead bug", "Exercise mat", 3, 12)))
+        assertEquals(EquipmentArt.Pair, equipmentArt(Exercise("Dumbbell reverse lunge", "Dumbbells", 3, 10)))
+        assertEquals(EquipmentArt.Pair, equipmentArt(Exercise("Dumbbell overhead press", "Dumbbells", 3, 8)))
+        assertEquals(EquipmentArt.Mat, equipmentArt(Exercise("Bird dog", "Exercise mat", 3, 12)))
+        assertEquals(EquipmentArt.PushUpHandles, equipmentArt(Exercise("Diamond push-up on handles", "Push-up handles", 3, 8)))
+        assertEquals(EquipmentArt.ExpanderBand, equipmentArt(Exercise("Chest expander bicep curl", "Chest expander band", 3, 12)))
+        assertEquals(EquipmentArt.Pair, equipmentArt(Exercise("Dumbbell lateral raise", "Dumbbells", 3, 12)))
+        assertEquals(EquipmentArt.Dumbbell, equipmentArt(Exercise("Dumbbell sumo squat", "Dumbbell", 3, 10)))
+        assertEquals(EquipmentArt.AnkleWeights, equipmentArt(Exercise("Ankle-weight side-lying leg lift", "Ankle weights & mat", 3, 12)))
+        assertEquals(EquipmentArt.Mat, equipmentArt(Exercise("Bicycle crunch", "Exercise mat", 3, 12)))
 
         // Unknown/legacy exercises fall back cleanly from their equipment string.
         assertEquals(EquipmentArt.PushUpHandles, equipmentArt(Exercise("Legacy push-up", "Push-up handles", 2, 10)))

@@ -77,9 +77,9 @@ private fun equipmentArtFromLabel(equipment: String): EquipmentArt {
 }
 
 fun routineArt(routine: Routine): RoutineArt = when (routine.id) {
-    fullBody.id -> RoutineArt.FullBody
-    upperBody.id -> RoutineArt.UpperBody
-    lowerBodyCore.id -> RoutineArt.LowerBody
+    fullBody.id, fullBodyStability.id -> RoutineArt.FullBody
+    upperBody.id, upperBodyShoulders.id -> RoutineArt.UpperBody
+    lowerBodyCore.id, lowerBodyGlutesCore.id -> RoutineArt.LowerBody
     else -> RoutineArt.FullBody
 }
 

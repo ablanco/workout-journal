@@ -14,6 +14,15 @@ enum class ExerciseArt(val equipment: EquipmentArt, val tint: Color) {
     DumbbellRomanianDeadlift(EquipmentArt.Pair, DeadliftTint),
     AnkleWeightDonkeyKick(EquipmentArt.AnkleWeights, AnkleTint),
     DeadBug(EquipmentArt.Mat, CoreTint),
+    DumbbellReverseLunge(EquipmentArt.Pair, SquatTint),
+    DumbbellOverheadPress(EquipmentArt.Pair, PressTint),
+    BirdDog(EquipmentArt.Mat, CoreTint),
+    DiamondHandlePushUp(EquipmentArt.PushUpHandles, HandleTint),
+    ChestExpanderBicepCurl(EquipmentArt.ExpanderBand, ExpanderTint),
+    DumbbellLateralRaise(EquipmentArt.Pair, RowTint),
+    DumbbellSumoSquat(EquipmentArt.Dumbbell, DeadliftTint),
+    AnkleWeightSideLyingLegLift(EquipmentArt.AnkleWeights, AnkleTint),
+    BicycleCrunch(EquipmentArt.Mat, BridgeTint),
 }
 
 enum class GuideStep { Start, Movement }
@@ -345,6 +354,312 @@ private val builtInGuides = listOf(
             title = "Deadbug Tutorial - Proper Form and Technique",
             channel = "Runna",
             url = "https://www.youtube.com/watch?v=g5XKMzr5gUs",
+        ),
+    ),
+    ExerciseGuide(
+        exerciseName = "Dumbbell reverse lunge",
+        equipment = "Dumbbells",
+        art = ExerciseArt.DumbbellReverseLunge,
+        summary = "Single-leg lower-body strength and balance movement for quads, glutes, and hip stability, alternating legs across the set.",
+        startingPosition = GuidePhase(
+            instructions = listOf(
+                "Stand tall with your feet hip-width apart and hold a dumbbell in each hand at your sides with palms facing inward.",
+                "Draw your shoulders gently back, brace your core, and fix your gaze straight ahead.",
+                "Keep your weight evenly distributed across both feet before stepping back.",
+            ),
+            illustrationDescription =
+                "Starting position illustration for dumbbell reverse lunge: side view standing tall with dumbbells hanging straight down at both sides.",
+        ),
+        movement = GuidePhase(
+            instructions = listOf(
+                "Step one foot smoothly backward and lower your hips straight down until both knees bend to about 90 degrees and your back knee hovers just above the floor.",
+                "Keep your torso tall and your front knee stacked directly over your front foot.",
+                "Drive through your front heel to stand back up and alternate legs for 5 reps per leg (10 reps total).",
+            ),
+            illustrationDescription =
+                "Movement illustration for dumbbell reverse lunge: side view in a deep reverse lunge with front knee bent at 90 degrees, back knee hovering above the floor, torso upright, and dumbbells at sides, with a backward step arrow and vertical lowering arrow.",
+        ),
+        cues = listOf(
+            "Step straight back on hip-width tracks instead of directly behind your front heel to stay balanced.",
+            "Keep your front heel planted flat and push straight up rather than leaning forward.",
+            "Lower gently without slamming your back knee into the floor.",
+        ),
+        video = TechniqueVideo(
+            title = "How To: Dumbbell Reverse Lunge",
+            channel = "ScottHermanFitness",
+            url = "https://www.youtube.com/watch?v=sjlsISvHyZs",
+        ),
+    ),
+    ExerciseGuide(
+        exerciseName = "Dumbbell overhead press",
+        equipment = "Dumbbells",
+        art = ExerciseArt.DumbbellOverheadPress,
+        summary = "Vertical upper-body pressing movement strengthening the shoulders, triceps, and standing core stability with a pair of dumbbells.",
+        startingPosition = GuidePhase(
+            instructions = listOf(
+                "Stand tall with your feet shoulder-width apart and knees softly unlocked.",
+                "Hold a dumbbell in each hand at shoulder height with palms facing forward and elbows slightly ahead of your torso.",
+                "Brace your core and squeeze your glutes to keep your ribcage stacked over your pelvis.",
+            ),
+            illustrationDescription =
+                "Starting position illustration for dumbbell overhead press: front view standing tall holding a dumbbell at each shoulder with elbows bent and forearms upright.",
+        ),
+        movement = GuidePhase(
+            instructions = listOf(
+                "Press both dumbbells straight overhead until your arms are extended and biceps finish near your ears.",
+                "Pause briefly at the top without shrugging your shoulders or arching your lower back.",
+                "Lower both dumbbells smoothly back to shoulder height under control.",
+            ),
+            illustrationDescription =
+                "Movement illustration for dumbbell overhead press: front view standing tall with both arms pressed straight overhead holding dumbbells, with upward arrows outside each arm.",
+        ),
+        cues = listOf(
+            "Keep your ribs pulled down and glutes engaged so your lower back stays neutral.",
+            "Keep your wrists straight and stacked over your forearms as you press.",
+            "Exhale as you drive the dumbbells overhead and inhale as you lower with control.",
+        ),
+        video = TechniqueVideo(
+            title = "Dumbbell Overhead Press - How To",
+            channel = "Bobby Maximus",
+            url = "https://www.youtube.com/watch?v=Did01dFR3Lk",
+        ),
+    ),
+    ExerciseGuide(
+        exerciseName = "Bird dog",
+        equipment = "Exercise mat",
+        art = ExerciseArt.BirdDog,
+        summary = "Anti-rotation core and posterior-chain stability movement on hands and knees, alternating opposite arm and leg extensions.",
+        startingPosition = GuidePhase(
+            instructions = listOf(
+                "Kneel on the exercise mat on hands and knees with your wrists stacked directly under your shoulders and knees directly under your hips.",
+                "Keep your neck neutral by looking down at the mat just ahead of your hands.",
+                "Brace your core lightly so your back stays flat and steady.",
+            ),
+            illustrationDescription =
+                "Starting position illustration for bird dog: side view on hands and knees on an exercise mat with wrists under shoulders, knees under hips, and a flat back.",
+        ),
+        movement = GuidePhase(
+            instructions = listOf(
+                "Reach one arm straight forward while simultaneously extending the opposite leg straight back until both line up with your torso.",
+                "Pause for a steady beat at full extension without letting your hips twist or lower back dip.",
+                "Return your hand and knee smoothly to the mat and alternate sides for 6 reps per side (12 reps total).",
+            ),
+            illustrationDescription =
+                "Movement illustration for bird dog: side view on the mat extending one arm straight forward and the opposite leg straight back while the supporting hand and knee stay grounded, with opposing outward arrows above the extended arm and leg.",
+        ),
+        cues = listOf(
+            "Extend straight out rather than lifting too high so your lower back stays flat.",
+            "Keep both shoulders and hips level with the mat as if balancing a cup on your back.",
+            "Move deliberately with steady breathing on every alternating repetition.",
+        ),
+        video = TechniqueVideo(
+            title = "How To PROPERLY Do The Bird Dog Exercise",
+            channel = "Mind Pump TV",
+            url = "https://www.youtube.com/watch?v=wGh2fZU20-M",
+        ),
+    ),
+    ExerciseGuide(
+        exerciseName = "Diamond push-up on handles",
+        equipment = "Push-up handles",
+        art = ExerciseArt.DiamondHandlePushUp,
+        summary = "Close-grip push-up variation using push-up handles set close beneath the chest to emphasize the triceps, inner chest, and neutral wrists.",
+        startingPosition = GuidePhase(
+            instructions = listOf(
+                "Place both push-up handles close together on the floor directly beneath the center of your chest in a narrow diamond stance.",
+                "Grip the handles firmly with neutral wrists and step your feet back into a rigid high plank.",
+                "Brace your core and squeeze your glutes so your body forms a straight line from head to heels.",
+            ),
+            illustrationDescription =
+                "Starting position illustration for diamond push-up on handles: side view in a high plank with straight arms gripping two close-set push-up handles directly beneath the chest.",
+        ),
+        movement = GuidePhase(
+            instructions = listOf(
+                "Bend your elbows close alongside your ribs to lower your chest smoothly toward the close-set handles.",
+                "Pause briefly near the handles while keeping your shoulders away from your ears and hips level.",
+                "Press evenly through both handles to extend your arms back to the high plank.",
+            ),
+            illustrationDescription =
+                "Movement illustration for diamond push-up on handles: side view with chest lowered toward the close-set push-up handles and elbows tucked tightly back beside the ribs, with a vertical double-headed arrow above the torso.",
+        ),
+        cues = listOf(
+            "Keep your elbows tracking tight along your ribcage rather than flaring wide.",
+            "Maintain straight, neutral wrists stacked over the handles throughout each rep.",
+            "Keep your hips level with your shoulders without sagging or piking.",
+        ),
+        video = TechniqueVideo(
+            title = "Diamond Stance Push Up on 321 STRONG Push Up Bars",
+            channel = "321 STRONG",
+            url = "https://www.youtube.com/watch?v=tnGaqyvVKEQ",
+        ),
+    ),
+    ExerciseGuide(
+        exerciseName = "Chest expander bicep curl",
+        equipment = "Chest expander band",
+        art = ExerciseArt.ChestExpanderBicepCurl,
+        summary = "Elastic-resistance elbow-flexion movement targeting the biceps and forearms by standing on the chest expander band and curling both handles.",
+        startingPosition = GuidePhase(
+            instructions = listOf(
+                "Stand tall with both feet planted securely over the center of the chest expander cords at hip width.",
+                "Hold one handle in each hand at your sides with palms facing forward and light tension on the band.",
+                "Tuck your elbows gently against your ribs and brace your core.",
+            ),
+            illustrationDescription =
+                "Starting position illustration for chest expander bicep curl: front view standing tall with both feet anchoring the elastic band on the floor and arms extended at the sides gripping both handles.",
+        ),
+        movement = GuidePhase(
+            instructions = listOf(
+                "Keep your upper arms still at your sides and curl both handles upward toward your shoulders against the band tension.",
+                "Squeeze your biceps briefly at the top while keeping your wrists straight.",
+                "Lower both handles slowly back to your thighs under control without letting the band snap down.",
+            ),
+            illustrationDescription =
+                "Movement illustration for chest expander bicep curl: front view standing on the stretched expander band with elbows tucked at the sides and both handles curled up toward the shoulders, with upward arrows outside each arm.",
+        ),
+        cues = listOf(
+            "Keep your elbows pinned near your sides instead of swinging them forward.",
+            "Stand tall without leaning back to pull the band upward.",
+            "Control the lowering phase all the way back to full extension.",
+        ),
+        video = TechniqueVideo(
+            title = "Chest Expander Bicep Curl",
+            channel = "SKLZ",
+            url = "https://www.youtube.com/watch?v=Yg0PVbxTaLg",
+        ),
+    ),
+    ExerciseGuide(
+        exerciseName = "Dumbbell lateral raise",
+        equipment = "Dumbbells",
+        art = ExerciseArt.DumbbellLateralRaise,
+        summary = "Targeted shoulder isolation movement building the lateral deltoids and shoulder control with a pair of dumbbells.",
+        startingPosition = GuidePhase(
+            instructions = listOf(
+                "Stand tall with your feet hip-width apart and hold a dumbbell in each hand at your sides with palms facing your thighs.",
+                "Keep a slight, natural bend in your elbows and relax your shoulders down away from your ears.",
+                "Brace your core so your torso stays still throughout the set.",
+            ),
+            illustrationDescription =
+                "Starting position illustration for dumbbell lateral raise: front view standing tall with arms hanging softly at the sides holding dumbbells.",
+        ),
+        movement = GuidePhase(
+            instructions = listOf(
+                "Raise both arms smoothly out to your sides with elbows slightly bent until your hands reach shoulder height.",
+                "Pause briefly at shoulder level with palms facing the floor and shoulders relaxed down.",
+                "Lower both dumbbells slowly back to your sides under control.",
+            ),
+            illustrationDescription =
+                "Movement illustration for dumbbell lateral raise: front view standing tall with both arms raised laterally to shoulder height holding dumbbells, with upward lifting arrows beneath both arms.",
+        ),
+        cues = listOf(
+            "Lead with your elbows and stop around shoulder height rather than shrugging your traps.",
+            "Avoid swinging your torso or using hip momentum to lift the weights.",
+            "Keep your wrists neutral and lower slowly on every repetition.",
+        ),
+        video = TechniqueVideo(
+            title = "How to Perform Dumbbell Lateral Raise | Form Tutorial",
+            channel = "Physique Development",
+            url = "https://www.youtube.com/watch?v=Y29xKcze8Ik",
+        ),
+    ),
+    ExerciseGuide(
+        exerciseName = "Dumbbell sumo squat",
+        equipment = "Dumbbell",
+        art = ExerciseArt.DumbbellSumoSquat,
+        summary = "Wide-stance lower-body squat using a single dumbbell hanging between the legs to strengthen the inner thighs, glutes, and quads.",
+        startingPosition = GuidePhase(
+            instructions = listOf(
+                "Stand with your feet wider than shoulder-width apart and turn your toes outward about 30 to 45 degrees.",
+                "Hold one dumbbell vertically by its top end with both hands, letting your arms hang straight down in front of your hips.",
+                "Lift your chest tall, draw your shoulders back, and brace your core.",
+            ),
+            illustrationDescription =
+                "Starting position illustration for dumbbell sumo squat: front view standing tall in a wide stance with toes turned outward and both arms hanging straight down holding a single vertical dumbbell.",
+        ),
+        movement = GuidePhase(
+            instructions = listOf(
+                "Push your hips back and bend your knees outward in line with your toes to lower into a deep squat while the dumbbell lowers straight toward the floor.",
+                "Keep your chest upright and heels planted firmly as your thighs approach parallel.",
+                "Drive through your whole foot and squeeze your glutes to stand back up.",
+            ),
+            illustrationDescription =
+                "Movement illustration for dumbbell sumo squat: front view in a wide deep squat with knees pushed outward, torso tall, and a single vertical dumbbell hanging between the legs, with a double-headed vertical arrow on the left.",
+        ),
+        cues = listOf(
+            "Actively press your knees outward over your toes so they do not cave inward.",
+            "Keep your torso upright and let your arms stay long and straight.",
+            "Inhale as you lower smoothly and exhale as you drive back to standing.",
+        ),
+        video = TechniqueVideo(
+            title = "Dumbbell Sumo Squat",
+            channel = "OPEX Fitness",
+            url = "https://www.youtube.com/watch?v=vBA3vyOxJv0",
+        ),
+    ),
+    ExerciseGuide(
+        exerciseName = "Ankle-weight side-lying leg lift",
+        equipment = "Ankle weights & mat",
+        art = ExerciseArt.AnkleWeightSideLyingLegLift,
+        summary = "Targeted hip-abduction movement lying on the mat with ankle weights to strengthen the outer glutes and lateral hip stabilizers.",
+        startingPosition = GuidePhase(
+            instructions = listOf(
+                "Secure an ankle weight snugly above each ankle and lie on one side on the exercise mat with your body in a straight line.",
+                "Rest your head comfortably on your extended bottom arm and place your top hand on the mat in front of your chest for balance.",
+                "Stack your hips directly on top of each other with your top leg straight and foot lightly flexed.",
+            ),
+            illustrationDescription =
+                "Starting position illustration for ankle-weight side-lying leg lift: side-lying on an exercise mat with ankle weights above both ankles, hips stacked, and legs extended straight together.",
+        ),
+        movement = GuidePhase(
+            instructions = listOf(
+                "Keeping your top leg straight and toes pointing forward, lift it smoothly upward to about a 40-degree angle.",
+                "Pause briefly at the top to feel your outer hip work without rolling your hips backward.",
+                "Lower your leg slowly back toward the bottom leg and complete 6 reps per side (12 reps total).",
+            ),
+            illustrationDescription =
+                "Movement illustration for ankle-weight side-lying leg lift: side-lying on the mat with the weighted top leg lifted straight upward while hips stay stacked and bottom leg rests on the mat, with an upward arrow beside the lifted ankle.",
+        ),
+        cues = listOf(
+            "Keep your top hip stacked straight over your bottom hip rather than rolling backward.",
+            "Lead slightly with your heel with toes pointing forward instead of turning your toes up.",
+            "Lift and lower smoothly without letting momentum swing the ankle weight.",
+        ),
+        video = TechniqueVideo(
+            title = "Side Lying Leg Lifts With Weights",
+            channel = "Margaret Martin, Physical Therapist",
+            url = "https://www.youtube.com/watch?v=UjalJ6dUv00",
+        ),
+    ),
+    ExerciseGuide(
+        exerciseName = "Bicycle crunch",
+        equipment = "Exercise mat",
+        art = ExerciseArt.BicycleCrunch,
+        summary = "Rotational core movement on the mat engaging the obliques and deep abdominals through controlled opposite elbow-to-knee repetitions.",
+        startingPosition = GuidePhase(
+            instructions = listOf(
+                "Lie flat on your back on the mat with your lower back gently pressed into the floor.",
+                "Lift your legs into a 90-degree tabletop position with shins parallel to the floor.",
+                "Rest your fingertips lightly behind your head with elbows open wide and lift your shoulder blades just off the mat.",
+            ),
+            illustrationDescription =
+                "Starting position illustration for bicycle crunch: lying on back on an exercise mat with legs lifted in tabletop, fingertips resting lightly behind the head, and elbows open.",
+        ),
+        movement = GuidePhase(
+            instructions = listOf(
+                "Exhale as you curl and rotate your upper torso to bring one shoulder and elbow across toward the opposite knee while extending the other leg straight out low above the mat.",
+                "Pause briefly to feel your obliques contract without pulling on your neck.",
+                "Switch sides smoothly in a controlled pedaling rhythm for 6 reps per side (12 reps total).",
+            ),
+            illustrationDescription =
+                "Movement illustration for bicycle crunch: lying on the mat with upper torso rotated so one elbow reaches toward the opposite tucked knee while the other leg extends straight out low above the mat, with a converging arrow above the elbow and knee and an outward arrow above the extended leg.",
+        ),
+        cues = listOf(
+            "Rotate through your ribcage and shoulder rather than yanking your head with your hands.",
+            "Keep your lower back anchored to the mat as your straight leg extends outward.",
+            "Move at a slow, deliberate tempo so your core controls every alternating rep.",
+        ),
+        video = TechniqueVideo(
+            title = "Strengthening the core: Bicycle Crunch",
+            channel = "UCLA Health",
+            url = "https://www.youtube.com/watch?v=eqg47ZuGZXQ",
         ),
     ),
 )
