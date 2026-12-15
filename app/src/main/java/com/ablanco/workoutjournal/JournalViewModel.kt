@@ -87,9 +87,7 @@ class JournalViewModel internal constructor(
         val sessions = dao.sessions()
         active = sessions.firstOrNull { it.duration == null }
         history = sessions.filter { it.duration != null }
-        val pending = pendingRatingSessionId?.let { id ->
-            history.firstOrNull { it.id == id && it.intensityRating == null }
-        }
+        val pending = pendingRatingSession
         if (active == null && pending != null) {
             selected = pending
             screen = Screen.Details

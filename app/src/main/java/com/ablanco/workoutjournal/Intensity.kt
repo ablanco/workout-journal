@@ -51,6 +51,49 @@ fun adjustIntensityLevel(
     return IntensityLevel.entries[targetIndex]
 }
 
+enum class IntensityAdjustmentOutcome {
+    Raised,
+    Lowered,
+    Unchanged,
+    AtMax,
+    AtMin,
+}
+
+fun intensityAdjustmentOutcome(
+    current: IntensityLevel,
+    rating: IntensityRating,
+): IntensityAdjustmentOutcome {
+    val next = adjustIntensityLevel(current, rating)
+    return when {
+        next.number > current.number -> IntensityAdjustmentOutcome.Raised
+        next.number < current.number -> IntensityAdjustmentOutcome.Lowered
+        rating.levelStep > 0 -> IntensityAdjustmentOutcome.AtMax
+        rating.levelStep < 0 -> IntensityAdjustmentOutcome.AtMin
+        else -> IntensityAdjustmentOutcome.Unchanged
+    }
+}
+
+data class IntensityPrescriptionPreview(
+    val setsPerExercise: Int,
+    val minTotalSets: Int,
+    val maxTotalSets: Int,
+    val targets: List<Int>,
+)
+
+fun intensityPrescriptionPreview(
+    level: IntensityLevel,
+    routines: List<Routine> = catalogRoutines,
+): IntensityPrescriptionPreview {
+    val adapted = routines.map { it.withIntensity(level) }
+    val totals = adapted.map { it.totalSets }
+    return IntensityPrescriptionPreview(
+        setsPerExercise = level.setsPerExercise,
+        minTotalSets = totals.minOrNull() ?: 0,
+        maxTotalSets = totals.maxOrNull() ?: 0,
+        targets = adapted.flatMap { it.exercises }.map { it.target }.distinct().sorted(),
+    )
+}
+
 fun Exercise.withIntensity(level: IntensityLevel): Exercise = copy(
     sets = level.setsPerExercise,
     target = (target + level.repDelta).coerceAtLeast(1),

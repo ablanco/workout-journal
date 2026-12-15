@@ -552,4 +552,243 @@ class IntensityTest {
         assertEquals("2 sets  ·  Target 8 reps", en.exercisePrescription(2, 8))
         assertEquals("2 series  ·  Objetivo 8 reps", es.exercisePrescription(2, 8))
     }
+
+    @Test
+    fun changingIntensityLevelKeepsTodaysActiveCardFrozenWhileUpcomingRoutinesUpdateImmediately() {
+        val level4FullBody = fullBody.withIntensity(IntensityLevel.Level4)
+        val activeToday = WorkoutSession(
+            id = 1L,
+            routine = level4FullBody,
+            monday = monday.toString(),
+            startedAt = 10_000L,
+            startedElapsed = 1_000L,
+            plannedDay = DayOfWeek.MONDAY.name,
+        )
+
+        // User raises Intensity Level from 4 to 7 while Monday's workout is still in progress.
+        val updatedPlan = weeklyPlanFor(monday, DEFAULT_TRAINING_DAYS, intensityLevel = IntensityLevel.Level7)
+        val mondayPlanned = updatedPlan.schedule.first { it.day == DayOfWeek.MONDAY }
+        val wednesdayPlanned = updatedPlan.schedule.first { it.day == DayOfWeek.WEDNESDAY }
+        val fridayPlanned = updatedPlan.schedule.first { it.day == DayOfWeek.FRIDAY }
+        val scheduledToday = checkNotNull(mondayPlanned.routine)
+
+        // Today's RoutineCard displays the active session's frozen Level 4 targets (9 sets: 10/8/12),
+        // while upcoming Wednesday and Friday routines immediately show Level 7 (12 sets: base + 2).
+        val displayedToday = todayCardRoutine(scheduledToday, activeToday, monday)
+        assertEquals(level4FullBody, displayedToday)
+        assertEquals(9, displayedToday.totalSets)
+        assertEquals(listOf(10, 8, 12), displayedToday.exercises.map { it.target })
+
+        val wednesdayStatus = dayOverviewStatus(
+            wednesdayPlanned,
+            history = emptyList(),
+            active = activeToday,
+            monday = monday,
+            schedule = updatedPlan.schedule,
+            today = DayOfWeek.MONDAY,
+        )
+        val fridayStatus = dayOverviewStatus(
+            fridayPlanned,
+            history = emptyList(),
+            active = activeToday,
+            monday = monday,
+            schedule = updatedPlan.schedule,
+            today = DayOfWeek.MONDAY,
+        )
+        assertEquals(DayOverviewStatus.Pending, wednesdayStatus)
+        assertEquals(DayOverviewStatus.Pending, fridayStatus)
+        assertEquals(
+            upperBody.withIntensity(IntensityLevel.Level7),
+            plannedDayRoutine(wednesdayPlanned, wednesdayStatus, activeToday),
+        )
+        assertEquals(
+            lowerBodyCore.withIntensity(IntensityLevel.Level7),
+            plannedDayRoutine(fridayPlanned, fridayStatus, activeToday),
+        )
+
+        // When viewing Wednesday while Monday's session is still active, Wednesday's Today card uses
+        // the updated Level 7 routine, while expanding Monday in This Week keeps Monday's frozen Level 4 targets.
+        val wednesdayScheduled = checkNotNull(wednesdayPlanned.routine)
+        assertEquals(
+            upperBody.withIntensity(IntensityLevel.Level7),
+            todayCardRoutine(wednesdayScheduled, activeToday, monday),
+        )
+        val mondayStatusOnWednesday = dayOverviewStatus(
+            mondayPlanned,
+            history = emptyList(),
+            active = activeToday,
+            monday = monday,
+            schedule = updatedPlan.schedule,
+            today = DayOfWeek.WEDNESDAY,
+        )
+        assertEquals(DayOverviewStatus.InProgress, mondayStatusOnWednesday)
+        assertEquals(
+            level4FullBody,
+            plannedDayRoutine(mondayPlanned, mondayStatusOnWednesday, activeToday),
+        )
+
+        // An active session from a previous week does not freeze this week's Today card.
+        val previousWeekActive = activeToday.copy(monday = monday.minusWeeks(1).toString())
+        assertEquals(scheduledToday, todayCardRoutine(scheduledToday, previousWeekActive, monday))
+
+        // With no active session (e.g. after finishing and rating Easy -> Level 5), Today's card reflects
+        // the current scheduled level so tapping Repeat starts what the card displays.
+        val level5Today = checkNotNull(routineFor(monday, DEFAULT_TRAINING_DAYS, IntensityLevel.Level5))
+        assertEquals(level5Today, todayCardRoutine(level5Today, active = null, monday = monday))
+    }
+
+    @Test
+    fun intensityPrescriptionPreviewDerivesFromCatalogAndHandlesVaryingRoutineSizes() {
+        // Default catalog: all 6 routines have 3 exercises with base targets 8, 10, 12.
+        val defaultLevel1 = intensityPrescriptionPreview(IntensityLevel.Level1)
+        assertEquals(
+            IntensityPrescriptionPreview(
+                setsPerExercise = 2,
+                minTotalSets = 6,
+                maxTotalSets = 6,
+                targets = listOf(6, 8, 10),
+            ),
+            defaultLevel1,
+        )
+        val defaultLevel4 = intensityPrescriptionPreview(IntensityLevel.Level4)
+        assertEquals(
+            IntensityPrescriptionPreview(
+                setsPerExercise = 3,
+                minTotalSets = 9,
+                maxTotalSets = 9,
+                targets = listOf(8, 10, 12),
+            ),
+            defaultLevel4,
+        )
+        val defaultLevel7 = intensityPrescriptionPreview(IntensityLevel.Level7)
+        assertEquals(
+            IntensityPrescriptionPreview(
+                setsPerExercise = 4,
+                minTotalSets = 12,
+                maxTotalSets = 12,
+                targets = listOf(10, 12, 14),
+            ),
+            defaultLevel7,
+        )
+
+        // Custom updated catalog with varying exercise counts (3 vs 4) and a low-rep base target (2 reps).
+        val customCatalog = listOf(
+            Routine(
+                id = "custom-a",
+                name = "Custom A",
+                exercises = listOf(
+                    Exercise("Heavy hold", "Exercise mat", sets = 3, target = 2),
+                    Exercise("Press", "Dumbbells", sets = 3, target = 10),
+                    Exercise("Row", "Dumbbells", sets = 3, target = 15),
+                ),
+            ),
+            Routine(
+                id = "custom-b",
+                name = "Custom B",
+                exercises = listOf(
+                    Exercise("Squat", "Dumbbell", sets = 3, target = 6),
+                    Exercise("Bridge", "Exercise mat", sets = 3, target = 10),
+                    Exercise("Curl", "Chest expander band", sets = 3, target = 12),
+                    Exercise("Core", "Exercise mat", sets = 3, target = 15),
+                ),
+            ),
+        )
+        val customLevel1 = intensityPrescriptionPreview(IntensityLevel.Level1, customCatalog)
+        assertEquals(
+            IntensityPrescriptionPreview(
+                setsPerExercise = 2,
+                minTotalSets = 6,
+                maxTotalSets = 8,
+                targets = listOf(1, 4, 8, 10, 13),
+            ),
+            customLevel1,
+        )
+        val customLevel4 = intensityPrescriptionPreview(IntensityLevel.Level4, customCatalog)
+        assertEquals(
+            IntensityPrescriptionPreview(
+                setsPerExercise = 3,
+                minTotalSets = 9,
+                maxTotalSets = 12,
+                targets = listOf(2, 6, 10, 12, 15),
+            ),
+            customLevel4,
+        )
+
+        val en = appStrings(AppLanguage.En)
+        val es = appStrings(AppLanguage.Es)
+        assertEquals(
+            "9–12 sets per routine  ·  Example targets: 2 / 6 / 10 / 12 / 15 reps",
+            en.intensityExampleTargets(IntensityLevel.Level4, customCatalog),
+        )
+        assertEquals(
+            "9–12 series por rutina  ·  Objetivos de ejemplo: 2 / 6 / 10 / 12 / 15 reps",
+            es.intensityExampleTargets(IntensityLevel.Level4, customCatalog),
+        )
+    }
+
+    @Test
+    fun intensityAdjustmentOutcomeClassifiesAllOutcomesAndRoutineExerciseNamedMatchesCaseInsensitively() {
+        // Middle level (Level 4)
+        assertEquals(
+            IntensityAdjustmentOutcome.Raised,
+            intensityAdjustmentOutcome(IntensityLevel.Level4, IntensityRating.VeryEasy),
+        )
+        assertEquals(
+            IntensityAdjustmentOutcome.Raised,
+            intensityAdjustmentOutcome(IntensityLevel.Level4, IntensityRating.Easy),
+        )
+        assertEquals(
+            IntensityAdjustmentOutcome.Unchanged,
+            intensityAdjustmentOutcome(IntensityLevel.Level4, IntensityRating.Moderate),
+        )
+        assertEquals(
+            IntensityAdjustmentOutcome.Lowered,
+            intensityAdjustmentOutcome(IntensityLevel.Level4, IntensityRating.Hard),
+        )
+        assertEquals(
+            IntensityAdjustmentOutcome.Lowered,
+            intensityAdjustmentOutcome(IntensityLevel.Level4, IntensityRating.Exhausting),
+        )
+
+        // Minimum bound (Level 1)
+        assertEquals(
+            IntensityAdjustmentOutcome.AtMin,
+            intensityAdjustmentOutcome(IntensityLevel.Level1, IntensityRating.Hard),
+        )
+        assertEquals(
+            IntensityAdjustmentOutcome.AtMin,
+            intensityAdjustmentOutcome(IntensityLevel.Level1, IntensityRating.Exhausting),
+        )
+        assertEquals(
+            IntensityAdjustmentOutcome.Unchanged,
+            intensityAdjustmentOutcome(IntensityLevel.Level1, IntensityRating.Moderate),
+        )
+        assertEquals(
+            IntensityAdjustmentOutcome.Raised,
+            intensityAdjustmentOutcome(IntensityLevel.Level1, IntensityRating.Easy),
+        )
+
+        // Maximum bound (Level 7)
+        assertEquals(
+            IntensityAdjustmentOutcome.AtMax,
+            intensityAdjustmentOutcome(IntensityLevel.Level7, IntensityRating.VeryEasy),
+        )
+        assertEquals(
+            IntensityAdjustmentOutcome.AtMax,
+            intensityAdjustmentOutcome(IntensityLevel.Level7, IntensityRating.Easy),
+        )
+        assertEquals(
+            IntensityAdjustmentOutcome.Unchanged,
+            intensityAdjustmentOutcome(IntensityLevel.Level7, IntensityRating.Moderate),
+        )
+        assertEquals(
+            IntensityAdjustmentOutcome.Lowered,
+            intensityAdjustmentOutcome(IntensityLevel.Level7, IntensityRating.Hard),
+        )
+
+        // Routine.exerciseNamed matches case-insensitively and returns null for unknown names.
+        assertEquals(fullBody.exercises[0], fullBody.exerciseNamed("goblet squat"))
+        assertEquals(fullBody.exercises[1], fullBody.exerciseNamed("DUMBBELL FLOOR PRESS"))
+        assertNull(fullBody.exerciseNamed("Nonexistent exercise"))
+    }
 }

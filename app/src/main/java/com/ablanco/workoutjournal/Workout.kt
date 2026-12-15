@@ -77,8 +77,11 @@ data class Routine(val id: String, val name: String, val exercises: List<Exercis
         return null
     }
 
+    fun exerciseNamed(name: String): Exercise? =
+        exercises.firstOrNull { it.name.equals(name, ignoreCase = true) }
+
     fun dumbbellLoadFor(exerciseName: String): DumbbellLoad {
-        val matched = exercises.firstOrNull { it.name.equals(exerciseName, ignoreCase = true) }
+        val matched = exerciseNamed(exerciseName)
         if (matched != null) return matched.dumbbellLoad()
         return exerciseGuide(exerciseName)?.equipment?.let(::dumbbellLoadFromEquipment) ?: DumbbellLoad.None
     }

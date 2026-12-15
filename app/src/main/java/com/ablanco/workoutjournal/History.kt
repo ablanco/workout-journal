@@ -138,14 +138,22 @@ fun History(
 }
 
 @Composable
+internal fun SessionStatusBadge(
+    complete: Boolean,
+    strings: AppStrings = LocalAppStrings.current,
+) {
+    if (complete) {
+        Status(strings.statusComplete, Pine, Color(0xFFE6F4CE))
+    } else {
+        Status(strings.statusPartial, Color(0xFF834310), Color(0xFFFFEDDB))
+    }
+}
+
+@Composable
 private fun Result(session: WorkoutSession) {
     val strings = LocalAppStrings.current
     Row(verticalAlignment = Alignment.CenterVertically) {
-        if (session.complete) {
-            Status(strings.statusComplete, Pine, Color(0xFFE6F4CE))
-        } else {
-            Status(strings.statusPartial, Color(0xFF834310), Color(0xFFFFEDDB))
-        }
+        SessionStatusBadge(session.complete, strings)
         Spacer(Modifier.width(12.dp))
         Text(
             "${clockText(checkNotNull(session.duration))}  ·  ${strings.repsCount(session.totalReps)}",
@@ -267,7 +275,7 @@ fun SetList(
     session.sets.groupBy { it.exercise }.forEach { (name, exerciseSets) ->
         val dumbbellLoad = session.routine.dumbbellLoadFor(name)
         val prescribedExercise = if (showPrescription) {
-            session.routine.exercises.firstOrNull { it.name.equals(name, ignoreCase = true) }
+            session.routine.exerciseNamed(name)
         } else {
             null
         }

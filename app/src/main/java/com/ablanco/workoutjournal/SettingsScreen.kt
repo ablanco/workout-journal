@@ -25,6 +25,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
@@ -212,8 +213,9 @@ private fun TrainingDaysCard(
                     label = shortDayName(day, language),
                     selected = day in selectedDays,
                     minWidth = 56.dp,
+                    role = Role.Checkbox,
                     contentDescription = dayName(day, language),
-                    onToggle = { onToggleDay(day) },
+                    onClick = { onToggleDay(day) },
                 )
             }
         }
@@ -301,33 +303,15 @@ private fun IntensityLevelCard(
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             IntensityLevel.entries.forEach { option ->
-                val isSelected = option == level
-                val shape = RoundedCornerShape(14.dp)
-                Surface(
-                    shape = shape,
-                    color = if (isSelected) Pine else Paper,
-                    border = BorderStroke(1.dp, if (isSelected) Pine else Line),
-                    modifier = Modifier
-                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                        .clip(shape)
-                        .selectable(
-                            selected = isSelected,
-                            role = Role.RadioButton,
-                            onClick = { onSelectLevel(option) },
-                        )
-                        .semantics { contentDescription = strings.intensityLevelReadout(option) },
-                ) {
-                    Box(
-                        Modifier.padding(horizontal = 12.dp, vertical = 12.dp),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Text(
-                            option.number.toString(),
-                            color = if (isSelected) Color.White else Ink,
-                            fontWeight = FontWeight.Bold,
-                        )
-                    }
-                }
+                SelectableChip(
+                    label = option.number.toString(),
+                    selected = option == level,
+                    minWidth = 48.dp,
+                    role = Role.RadioButton,
+                    contentDescription = strings.intensityLevelReadout(option),
+                    fontWeight = FontWeight.Bold,
+                    onClick = { onSelectLevel(option) },
+                )
             }
         }
         Spacer(Modifier.height(14.dp))
@@ -528,10 +512,25 @@ private fun SelectableChip(
     label: String,
     selected: Boolean,
     minWidth: Dp,
-    onToggle: () -> Unit,
+    role: Role,
+    onClick: () -> Unit,
     contentDescription: String? = null,
+    fontWeight: FontWeight = FontWeight.SemiBold,
 ) {
     val shape = RoundedCornerShape(14.dp)
+    val selectionModifier = if (role == Role.RadioButton) {
+        Modifier.selectable(
+            selected = selected,
+            role = Role.RadioButton,
+            onClick = onClick,
+        )
+    } else {
+        Modifier.toggleable(
+            value = selected,
+            role = role,
+            onValueChange = { onClick() },
+        )
+    }
     Surface(
         shape = shape,
         color = if (selected) Pine else Paper,
@@ -539,11 +538,7 @@ private fun SelectableChip(
         modifier = Modifier
             .defaultMinSize(minWidth = minWidth, minHeight = 48.dp)
             .clip(shape)
-            .toggleable(
-                value = selected,
-                role = Role.Checkbox,
-                onValueChange = { onToggle() },
-            )
+            .then(selectionModifier)
             .then(
                 if (contentDescription != null) {
                     Modifier.semantics { this.contentDescription = contentDescription }
@@ -558,8 +553,9 @@ private fun SelectableChip(
         ) {
             Text(
                 label,
+                modifier = if (contentDescription != null) Modifier.clearAndSetSemantics {} else Modifier,
                 color = if (selected) Color.White else Ink,
-                fontWeight = FontWeight.SemiBold,
+                fontWeight = fontWeight,
             )
         }
     }

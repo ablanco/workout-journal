@@ -301,11 +301,7 @@ fun IntensityRatingScreen(
             horizontalArrangement = Arrangement.spacedBy(8.dp),
             verticalArrangement = Arrangement.spacedBy(6.dp),
         ) {
-            if (session.complete) {
-                Status(strings.statusComplete, Pine, Color(0xFFE6F4CE))
-            } else {
-                Status(strings.statusPartial, Color(0xFF834310), Color(0xFFFFEDDB))
-            }
+            SessionStatusBadge(session.complete, strings)
         }
         Spacer(Modifier.height(10.dp))
         Text(

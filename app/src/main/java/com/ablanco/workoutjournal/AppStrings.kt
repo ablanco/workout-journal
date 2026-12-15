@@ -158,7 +158,10 @@ sealed interface AppStrings {
     fun intensityLevelName(level: IntensityLevel): String
     fun intensityLevelReadout(level: IntensityLevel): String
     fun intensityPrescriptionSummary(level: IntensityLevel): String
-    fun intensityExampleTargets(level: IntensityLevel): String
+    fun intensityExampleTargets(
+        level: IntensityLevel,
+        routines: List<Routine> = catalogRoutines,
+    ): String
 }
 
 private object EnglishStrings : AppStrings {
@@ -331,16 +334,14 @@ private object EnglishStrings : AppStrings {
         IntensityRating.Exhausting -> "Exhausting"
     }
 
-    override fun intensityRatingEffect(current: IntensityLevel, rating: IntensityRating): String {
-        val next = adjustIntensityLevel(current, rating)
-        return when {
-            next.number > current.number -> "Raises next targets"
-            next.number < current.number -> "Lowers next targets"
-            rating.levelStep > 0 -> "Already at maximum"
-            rating.levelStep < 0 -> "Already at minimum"
-            else -> "Keeps current targets"
+    override fun intensityRatingEffect(current: IntensityLevel, rating: IntensityRating): String =
+        when (intensityAdjustmentOutcome(current, rating)) {
+            IntensityAdjustmentOutcome.Raised -> "Raises next targets"
+            IntensityAdjustmentOutcome.Lowered -> "Lowers next targets"
+            IntensityAdjustmentOutcome.AtMax -> "Already at maximum"
+            IntensityAdjustmentOutcome.AtMin -> "Already at minimum"
+            IntensityAdjustmentOutcome.Unchanged -> "Keeps current targets"
         }
-    }
 
     override fun intensityRatingPreview(current: IntensityLevel, rating: IntensityRating): String {
         val next = adjustIntensityLevel(current, rating)
@@ -376,11 +377,19 @@ private object EnglishStrings : AppStrings {
         return "${level.setsPerExercise} sets per exercise  ·  $repText"
     }
 
-    override fun intensityExampleTargets(level: IntensityLevel): String {
-        val samples = listOf(8, 10, 12)
-            .map { (it + level.repDelta).coerceAtLeast(1) }
-            .joinToString(" / ")
-        return "${level.setsPerExercise * 3} sets per routine  ·  Example targets: $samples reps"
+    override fun intensityExampleTargets(
+        level: IntensityLevel,
+        routines: List<Routine>,
+    ): String {
+        val preview = intensityPrescriptionPreview(level, routines)
+        val totalSetsText = if (preview.minTotalSets == preview.maxTotalSets) {
+            "${setsCount(preview.minTotalSets)} per routine"
+        } else {
+            "${preview.minTotalSets}–${preview.maxTotalSets} sets per routine"
+        }
+        if (preview.targets.isEmpty()) return totalSetsText
+        val samples = preview.targets.joinToString(" / ")
+        return "$totalSetsText  ·  Example targets: $samples reps"
     }
 }
 
@@ -555,16 +564,14 @@ private object SpanishStrings : AppStrings {
         IntensityRating.Exhausting -> "Agotador"
     }
 
-    override fun intensityRatingEffect(current: IntensityLevel, rating: IntensityRating): String {
-        val next = adjustIntensityLevel(current, rating)
-        return when {
-            next.number > current.number -> "Sube los próximos objetivos"
-            next.number < current.number -> "Baja los próximos objetivos"
-            rating.levelStep > 0 -> "Ya está al máximo"
-            rating.levelStep < 0 -> "Ya está al mínimo"
-            else -> "Mantiene los objetivos actuales"
+    override fun intensityRatingEffect(current: IntensityLevel, rating: IntensityRating): String =
+        when (intensityAdjustmentOutcome(current, rating)) {
+            IntensityAdjustmentOutcome.Raised -> "Sube los próximos objetivos"
+            IntensityAdjustmentOutcome.Lowered -> "Baja los próximos objetivos"
+            IntensityAdjustmentOutcome.AtMax -> "Ya está al máximo"
+            IntensityAdjustmentOutcome.AtMin -> "Ya está al mínimo"
+            IntensityAdjustmentOutcome.Unchanged -> "Mantiene los objetivos actuales"
         }
-    }
 
     override fun intensityRatingPreview(current: IntensityLevel, rating: IntensityRating): String {
         val next = adjustIntensityLevel(current, rating)
@@ -600,11 +607,19 @@ private object SpanishStrings : AppStrings {
         return "${level.setsPerExercise} series por ejercicio  ·  $repText"
     }
 
-    override fun intensityExampleTargets(level: IntensityLevel): String {
-        val samples = listOf(8, 10, 12)
-            .map { (it + level.repDelta).coerceAtLeast(1) }
-            .joinToString(" / ")
-        return "${level.setsPerExercise * 3} series por rutina  ·  Objetivos de ejemplo: $samples reps"
+    override fun intensityExampleTargets(
+        level: IntensityLevel,
+        routines: List<Routine>,
+    ): String {
+        val preview = intensityPrescriptionPreview(level, routines)
+        val totalSetsText = if (preview.minTotalSets == preview.maxTotalSets) {
+            "${setsCount(preview.minTotalSets)} por rutina"
+        } else {
+            "${preview.minTotalSets}–${preview.maxTotalSets} series por rutina"
+        }
+        if (preview.targets.isEmpty()) return totalSetsText
+        val samples = preview.targets.joinToString(" / ")
+        return "$totalSetsText  ·  Objetivos de ejemplo: $samples reps"
     }
 }
 

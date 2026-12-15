@@ -88,6 +88,26 @@ internal fun dayOverviewStatus(
     }
 }
 
+internal fun todayCardRoutine(
+    scheduled: Routine,
+    active: WorkoutSession?,
+    monday: LocalDate,
+): Routine = if (active?.isFor(scheduled, monday) == true) {
+    active.routine
+} else {
+    scheduled
+}
+
+internal fun plannedDayRoutine(
+    planned: PlannedDay,
+    status: DayOverviewStatus,
+    active: WorkoutSession?,
+): Routine? = if (status == DayOverviewStatus.InProgress && active != null) {
+    active.routine
+} else {
+    planned.routine
+}
+
 internal fun routineActionState(
     routine: Routine,
     complete: Boolean,
@@ -190,8 +210,9 @@ fun WeeklyPlan(model: JournalViewModel) {
         }
         Spacer(Modifier.height(10.dp))
         if (todayRoutine != null) {
+            val cardRoutine = todayCardRoutine(todayRoutine, active, monday)
             RoutineCard(
-                routine = todayRoutine,
+                routine = cardRoutine,
                 complete = model.history.isPlannedDayComplete(plan.schedule, todayPlanned, monday),
                 active = active,
                 monday = monday,
@@ -406,7 +427,7 @@ private fun WeeklyOverviewCard(
                     }
                 }
             }
-            val routine = planned.routine
+            val routine = plannedDayRoutine(planned, status, active)
             if (expanded && routine != null) {
                 Column(Modifier.fillMaxWidth().background(Color(0xFFF9FAF6))) {
                     HorizontalDivider(Modifier.padding(horizontal = 16.dp))
