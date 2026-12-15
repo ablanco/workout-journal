@@ -300,7 +300,13 @@ class DumbbellWeightTest {
         assertEquals("12,25 kg", formatWeightKg(12.25, AppLanguage.Es))
         assertEquals("10.5 kg", formatWeightKg(10.50, AppLanguage.En))
         assertEquals("10,5 kg", formatWeightKg(10.50, AppLanguage.Es))
-        // Positive tiny loads never round down to "0 kg".
+        // Exact decimal formatting preserves 3+ significant decimals without rounding and round-trips cleanly.
+        assertEquals("1.125 kg", formatWeightKg(1.125, AppLanguage.En))
+        assertEquals("1,125 kg", formatWeightKg(1.125, AppLanguage.Es))
+        assertEquals("0.625 kg", formatWeightKg(0.625, AppLanguage.En))
+        assertEquals("0,625 kg", formatWeightKg(0.625, AppLanguage.Es))
+        assertEquals("0.004 kg", formatWeightKg(0.004, AppLanguage.En))
+        assertEquals("0,004 kg", formatWeightKg(0.004, AppLanguage.Es))
         assertEquals("0.001 kg", formatWeightKg(0.001, AppLanguage.En))
         assertEquals("0,001 kg", formatWeightKg(0.001, AppLanguage.Es))
 
@@ -308,8 +314,27 @@ class DumbbellWeightTest {
         assertEquals("10", formatWeightInput(10.0, AppLanguage.Es))
         assertEquals("7.5", formatWeightInput(7.5, AppLanguage.En))
         assertEquals("7,5", formatWeightInput(7.5, AppLanguage.Es))
+        assertEquals("0.25", formatWeightInput(0.25, AppLanguage.En))
+        assertEquals("0,25", formatWeightInput(0.25, AppLanguage.Es))
         assertEquals("12.25", formatWeightInput(12.25, AppLanguage.En))
         assertEquals("12,25", formatWeightInput(12.25, AppLanguage.Es))
+        assertEquals("1.125", formatWeightInput(1.125, AppLanguage.En))
+        assertEquals("1,125", formatWeightInput(1.125, AppLanguage.Es))
+        assertEquals("0.625", formatWeightInput(0.625, AppLanguage.En))
+        assertEquals("0,625", formatWeightInput(0.625, AppLanguage.Es))
+        assertEquals("0.004", formatWeightInput(0.004, AppLanguage.En))
+        assertEquals("0,004", formatWeightInput(0.004, AppLanguage.Es))
+
+        for (weight in listOf(10.0, 7.5, 0.25, 1.125, 0.625, 0.004)) {
+            for (language in AppLanguage.entries) {
+                val formatted = formatWeightInput(weight, language)
+                assertEquals(
+                    "Round-trip failed for $weight in $language ('$formatted')",
+                    WeightInput.Valid(weight),
+                    parseWeightKg(formatted),
+                )
+            }
+        }
 
         val en = appStrings(AppLanguage.En)
         val es = appStrings(AppLanguage.Es)
@@ -398,42 +423,96 @@ class DumbbellWeightTest {
         val blankDumbbell = evaluateSetConfirmation("10", "", DumbbellLoad.Single)
         assertEquals(10, blankDumbbell.reps)
         assertNull(blankDumbbell.weightKg)
+        assertTrue(blankDumbbell.showWeightInput)
         assertTrue(blankDumbbell.canConfirm)
         assertFalse(blankDumbbell.showWeightError)
 
         val validPair = evaluateSetConfirmation("8", "7,5", DumbbellLoad.Pair)
         assertEquals(8, validPair.reps)
         assertEquals(7.5, validPair.weightKg!!, 0.0)
+        assertTrue(validPair.showWeightInput)
         assertTrue(validPair.canConfirm)
         assertFalse(validPair.showWeightError)
 
-        val zeroWeight = evaluateSetConfirmation("10", "0", DumbbellLoad.Single)
-        assertEquals(10, zeroWeight.reps)
-        assertNull(zeroWeight.weightKg)
-        assertFalse(zeroWeight.canConfirm)
-        assertTrue(zeroWeight.showWeightError)
+        // Incomplete or invalid drafts do not flash red error while typing before a submit attempt.
+        for (draftWeight in listOf("0", "0.", "7.", "7,", ".")) {
+            val whileTyping = evaluateSetConfirmation("10", draftWeight, DumbbellLoad.Pair, submitAttempted = false)
+            assertEquals(10, whileTyping.reps)
+            assertNull(whileTyping.weightKg)
+            assertTrue(whileTyping.showWeightInput)
+            assertFalse("Confirmation should be blocked for '$draftWeight'", whileTyping.canConfirm)
+            assertFalse("Error should stay hidden while typing '$draftWeight'", whileTyping.showWeightError)
 
-        val trailingDotWeight = evaluateSetConfirmation("10", "7.", DumbbellLoad.Pair)
-        assertFalse(trailingDotWeight.canConfirm)
-        assertTrue(trailingDotWeight.showWeightError)
+            val afterSubmitAttempt = evaluateSetConfirmation("10", draftWeight, DumbbellLoad.Pair, submitAttempted = true)
+            assertFalse("Confirmation should remain blocked for '$draftWeight'", afterSubmitAttempt.canConfirm)
+            assertTrue("Error should appear after submit attempt for '$draftWeight'", afterSubmitAttempt.showWeightError)
+        }
 
-        // Confirming 0 reps (skipped set) is never blocked by an invalid weight string and clears weight.
-        val skippedWithInvalidWeight = evaluateSetConfirmation("0", "0", DumbbellLoad.Pair)
+        // Draft editing flow: submit attempt reveals error; editing weight clears error immediately.
+        var draft = SetConfirmationDraft(repsText = "10", weightText = "7.")
+        assertFalse(draft.evaluate(DumbbellLoad.Single).showWeightError)
+        assertFalse(draft.evaluate(DumbbellLoad.Single).canConfirm)
+
+        draft = draft.onConfirmAttempt()
+        assertTrue(draft.evaluate(DumbbellLoad.Single).showWeightError)
+        assertFalse(draft.evaluate(DumbbellLoad.Single).canConfirm)
+
+        // Rejected draft characters do not mutate weightText or dismiss an active error.
+        val afterRejectedChar = draft.editWeight("7.x")
+        assertEquals("7.", afterRejectedChar.weightText)
+        assertTrue(afterRejectedChar.evaluate(DumbbellLoad.Single).showWeightError)
+
+        // Editing to another incomplete draft clears the error while typing continues.
+        val afterPartialEdit = draft.editWeight("0.")
+        assertEquals("0.", afterPartialEdit.weightText)
+        assertFalse(afterPartialEdit.evaluate(DumbbellLoad.Single).showWeightError)
+        assertFalse(afterPartialEdit.evaluate(DumbbellLoad.Single).canConfirm)
+
+        // Completing the decimal clears the error and unlocks confirmation with exact weight.
+        val afterValidEdit = draft.editWeight("7.5")
+        assertEquals("7.5", afterValidEdit.weightText)
+        assertFalse(afterValidEdit.evaluate(DumbbellLoad.Single).showWeightError)
+        assertTrue(afterValidEdit.evaluate(DumbbellLoad.Single).canConfirm)
+        assertEquals(7.5, afterValidEdit.evaluate(DumbbellLoad.Single).weightKg!!, 0.0)
+
+        // Dropping reps to 0 hides weight input, clears error, allows skipping, and preserves the weight draft.
+        val afterDropToZero = draft.editReps("0")
+        val skippedState = afterDropToZero.evaluate(DumbbellLoad.Single)
+        assertEquals(0, skippedState.reps)
+        assertNull(skippedState.weightKg)
+        assertFalse(skippedState.showWeightInput)
+        assertTrue(skippedState.canConfirm)
+        assertFalse(skippedState.showWeightError)
+        assertEquals("7.", afterDropToZero.weightText)
+
+        // Raising reps back above 0 restores the saved draft without re-triggering the old error.
+        val afterRestoreReps = afterDropToZero.editReps("8")
+        val restoredState = afterRestoreReps.evaluate(DumbbellLoad.Single)
+        assertEquals(8, restoredState.reps)
+        assertEquals("7.", afterRestoreReps.weightText)
+        assertTrue(restoredState.showWeightInput)
+        assertFalse(restoredState.showWeightError)
+
+        // Confirming 0 reps (skipped set) hides weight input and is never blocked by an invalid weight string.
+        val skippedWithInvalidWeight = evaluateSetConfirmation("0", "0", DumbbellLoad.Pair, submitAttempted = true)
         assertEquals(0, skippedWithInvalidWeight.reps)
         assertNull(skippedWithInvalidWeight.weightKg)
+        assertFalse(skippedWithInvalidWeight.showWeightInput)
         assertTrue(skippedWithInvalidWeight.canConfirm)
         assertFalse(skippedWithInvalidWeight.showWeightError)
 
-        // Non-dumbbell exercises ignore weight input completely.
-        val nonDumbbell = evaluateSetConfirmation("12", "0", DumbbellLoad.None)
+        // Non-dumbbell exercises hide weight input and ignore weight completely.
+        val nonDumbbell = evaluateSetConfirmation("12", "0", DumbbellLoad.None, submitAttempted = true)
         assertEquals(12, nonDumbbell.reps)
         assertNull(nonDumbbell.weightKg)
+        assertFalse(nonDumbbell.showWeightInput)
         assertTrue(nonDumbbell.canConfirm)
         assertFalse(nonDumbbell.showWeightError)
 
         // Missing reps blocks confirmation even with valid weight.
-        val emptyReps = evaluateSetConfirmation("", "10", DumbbellLoad.Single)
+        val emptyReps = evaluateSetConfirmation("", "10", DumbbellLoad.Single, submitAttempted = true)
         assertNull(emptyReps.reps)
+        assertFalse(emptyReps.showWeightInput)
         assertFalse(emptyReps.canConfirm)
         assertFalse(emptyReps.showWeightError)
     }

@@ -33,13 +33,15 @@ sealed interface WeightInput {
 
 private val WEIGHT_DECIMAL_PATTERN = Regex("""^([0-9]+(\.[0-9]+)?|\.[0-9]+)$""")
 
+internal fun isValidWeightKg(weightKg: Double): Boolean = weightKg.isFinite() && weightKg > 0.0
+
 fun parseWeightKg(raw: String): WeightInput {
     val trimmed = raw.trim()
     if (trimmed.isEmpty()) return WeightInput.Blank
     val normalized = trimmed.replace(',', '.')
     if (!WEIGHT_DECIMAL_PATTERN.matches(normalized)) return WeightInput.Invalid
     val value = normalized.toDoubleOrNull() ?: return WeightInput.Invalid
-    return if (value.isFinite() && value > 0.0) WeightInput.Valid(value) else WeightInput.Invalid
+    return if (isValidWeightKg(value)) WeightInput.Valid(value) else WeightInput.Invalid
 }
 
 fun isValidWeightDraft(raw: String): Boolean {
@@ -304,7 +306,7 @@ data class WorkoutSession(
 
     fun confirm(reps: Int, weightKg: Double? = null): WorkoutSession {
         require(reps >= 0)
-        if (weightKg != null) require(weightKg.isFinite() && weightKg > 0.0)
+        if (weightKg != null) require(isValidWeightKg(weightKg))
         val prescription = checkNotNull(current)
         val timed = checkNotNull(timer)
         val recordedWeight = if (reps > 0 && prescription.exercise.dumbbellLoad() != DumbbellLoad.None) {

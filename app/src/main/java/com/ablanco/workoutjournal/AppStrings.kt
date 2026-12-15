@@ -2,8 +2,6 @@ package com.ablanco.workoutjournal
 
 import androidx.compose.runtime.compositionLocalOf
 import java.math.BigDecimal
-import java.math.RoundingMode
-import java.text.DecimalFormat
 import java.text.DecimalFormatSymbols
 import java.time.Instant
 import java.time.LocalDate
@@ -538,15 +536,12 @@ fun formatSecondsPerRep(avg: Double, language: AppLanguage = AppLanguage.En): St
     "%.2f s/rep".format(language.locale, avg)
 
 fun formatWeightInput(weightKg: Double, language: AppLanguage = AppLanguage.En): String {
-    require(weightKg.isFinite() && weightKg > 0.0)
-    val symbols = DecimalFormatSymbols(language.locale)
-    val formatter = DecimalFormat("0.##", symbols).apply {
-        roundingMode = RoundingMode.HALF_UP
-    }
-    val formatted = formatter.format(weightKg)
-    if (formatted != "0") return formatted
-    val exact = BigDecimal.valueOf(weightKg).stripTrailingZeros().toPlainString()
-    return exact.replace('.', symbols.decimalSeparator)
+    require(isValidWeightKg(weightKg))
+    val separator = DecimalFormatSymbols.getInstance(language.locale).decimalSeparator
+    return BigDecimal.valueOf(weightKg)
+        .stripTrailingZeros()
+        .toPlainString()
+        .replace('.', separator)
 }
 
 fun formatWeightKg(weightKg: Double, language: AppLanguage = AppLanguage.En): String =

@@ -198,7 +198,7 @@ fun SessionDetails(
         if (session.sets.isEmpty()) {
             Text(strings.noSetsRecorded, Modifier.padding(vertical = 16.dp), color = Muted)
         } else {
-            SetList(session.sets, session.routine, session.startedAt, zone)
+            SetList(session, zone)
         }
     }
 
@@ -244,15 +244,13 @@ private fun DeleteSessionDialog(
 
 @Composable
 fun SetList(
-    sets: List<LoggedSet>,
-    routine: Routine,
-    sessionStartedAt: Long,
+    session: WorkoutSession,
     zone: ZoneId = ZoneId.systemDefault(),
 ) {
     val strings = LocalAppStrings.current
     val language = strings.language
-    sets.groupBy { it.exercise }.forEach { (name, exerciseSets) ->
-        val dumbbellLoad = routine.dumbbellLoadFor(name)
+    session.sets.groupBy { it.exercise }.forEach { (name, exerciseSets) ->
+        val dumbbellLoad = session.routine.dumbbellLoadFor(name)
         Column(Modifier.fillMaxWidth().padding(top = 12.dp).background(Color.White, CardShape).padding(18.dp)) {
             Text(localizedExerciseName(name, language), fontWeight = FontWeight.Bold, fontSize = 17.sp)
             exerciseSets.forEach { set ->
@@ -280,7 +278,7 @@ fun SetList(
                             )
                         }
                         Text(
-                            formatSetTimestamp(set.startedAt, sessionStartedAt, language, zone),
+                            formatSetTimestamp(set.startedAt, session.startedAt, language, zone),
                             style = MaterialTheme.typography.bodyMedium,
                             color = Muted,
                         )

@@ -113,7 +113,7 @@ fun Workout(session: WorkoutSession, model: JournalViewModel) {
                     model.finishSet(session)
                 }
                 else -> key(session.sets.size) {
-                    RepetitionInput(
+                    SetConfirmationInput(
                         target = current.exercise.target,
                         dumbbellLoad = current.exercise.dumbbellLoad(),
                         initialWeightKg = session.suggestedWeightKg(),
@@ -134,7 +134,7 @@ fun Workout(session: WorkoutSession, model: JournalViewModel) {
         if (session.sets.isNotEmpty()) {
             Spacer(Modifier.height(20.dp))
             SectionTitle(strings.loggedSets)
-            SetList(session.sets, session.routine, session.startedAt, model.currentZone)
+            SetList(session, model.currentZone)
         }
     }
     if (endingEarly) {
@@ -183,6 +183,7 @@ private fun Timers(session: WorkoutSession) {
 data class SetConfirmationState(
     val reps: Int?,
     val weightKg: Double?,
+    val showWeightInput: Boolean,
     val canConfirm: Boolean,
     val showWeightError: Boolean,
 )
@@ -191,12 +192,15 @@ fun evaluateSetConfirmation(
     repsText: String,
     weightText: String,
     dumbbellLoad: DumbbellLoad,
+    submitAttempted: Boolean = false,
 ): SetConfirmationState {
     val reps = repsText.toIntOrNull()
-    if (dumbbellLoad == DumbbellLoad.None || reps == 0) {
+    val showWeightInput = dumbbellLoad != DumbbellLoad.None && reps != null && reps > 0
+    if (!showWeightInput) {
         return SetConfirmationState(
             reps = reps,
             weightKg = null,
+            showWeightInput = false,
             canConfirm = reps != null,
             showWeightError = false,
         )
@@ -207,13 +211,59 @@ fun evaluateSetConfirmation(
     return SetConfirmationState(
         reps = reps,
         weightKg = weightKg,
-        canConfirm = reps != null && !invalidWeight,
-        showWeightError = invalidWeight,
+        showWeightInput = true,
+        canConfirm = !invalidWeight,
+        showWeightError = submitAttempted && invalidWeight,
+    )
+}
+
+data class SetConfirmationDraft(
+    val repsText: String,
+    val weightText: String = "",
+    val submitAttempted: Boolean = false,
+) {
+    fun evaluate(dumbbellLoad: DumbbellLoad): SetConfirmationState =
+        evaluateSetConfirmation(repsText, weightText, dumbbellLoad, submitAttempted)
+
+    fun editReps(value: String): SetConfirmationDraft {
+        if (value.isNotEmpty() && (!value.all { it.isDigit() } || value.toIntOrNull() == null)) {
+            return this
+        }
+        return copy(
+            repsText = value,
+            submitAttempted = if (value.toIntOrNull() == 0) false else submitAttempted,
+        )
+    }
+
+    fun editWeight(value: String): SetConfirmationDraft {
+        if (value == weightText || !isValidWeightDraft(value)) return this
+        return copy(weightText = value, submitAttempted = false)
+    }
+
+    fun onConfirmAttempt(): SetConfirmationDraft = copy(submitAttempted = true)
+}
+
+private data class WeightFieldCopy(
+    val label: String,
+    val contentDescription: String,
+    val helper: String? = null,
+)
+
+private fun weightFieldCopy(dumbbellLoad: DumbbellLoad, strings: AppStrings): WeightFieldCopy? = when (dumbbellLoad) {
+    DumbbellLoad.None -> null
+    DumbbellLoad.Single -> WeightFieldCopy(
+        label = strings.weightSingleLabel,
+        contentDescription = strings.weightSingleContentDescription,
+    )
+    DumbbellLoad.Pair -> WeightFieldCopy(
+        label = strings.weightPerDumbbellLabel,
+        contentDescription = strings.weightPerDumbbellContentDescription,
+        helper = strings.weightPerDumbbellHelper,
     )
 }
 
 @Composable
-private fun RepetitionInput(
+private fun SetConfirmationInput(
     target: Int,
     dumbbellLoad: DumbbellLoad,
     initialWeightKg: Double?,
@@ -221,11 +271,20 @@ private fun RepetitionInput(
     confirm: (Int, Double?) -> Unit,
 ) {
     val strings = LocalAppStrings.current
-    var input by rememberSaveable { mutableStateOf(target.toString()) }
-    var weightInput by rememberSaveable {
+    var repsText by rememberSaveable { mutableStateOf(target.toString()) }
+    var weightText by rememberSaveable {
         mutableStateOf(initialWeightKg?.let { formatWeightInput(it, strings.language) }.orEmpty())
     }
-    val state = evaluateSetConfirmation(input, weightInput, dumbbellLoad)
+    var submitAttempted by rememberSaveable { mutableStateOf(false) }
+
+    fun updateDraft(next: SetConfirmationDraft) {
+        repsText = next.repsText
+        weightText = next.weightText
+        submitAttempted = next.submitAttempted
+    }
+
+    val draft = SetConfirmationDraft(repsText, weightText, submitAttempted)
+    val state = draft.evaluate(dumbbellLoad)
     val count = state.reps
     Text(strings.actualRepetitions, color = Color.White)
     Row(
@@ -234,17 +293,13 @@ private fun RepetitionInput(
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         FilledTonalIconButton(
-            onClick = { input = (checkNotNull(count) - 1).toString() },
+            onClick = { updateDraft(draft.editReps((checkNotNull(count) - 1).toString())) },
             enabled = enabled && count != null && count > 0,
             modifier = Modifier.size(48.dp).semantics { contentDescription = strings.decreaseRepetitions },
         ) { Text("−", fontSize = 24.sp) }
         OutlinedTextField(
-            value = input,
-            onValueChange = { value ->
-                if (value.isEmpty() || (value.all { it.isDigit() } && value.toIntOrNull() != null)) {
-                    input = value
-                }
-            },
+            value = repsText,
+            onValueChange = { value -> updateDraft(draft.editReps(value)) },
             enabled = enabled,
             modifier = Modifier.weight(1f).semantics { contentDescription = strings.repetitions },
             textStyle = MaterialTheme.typography.headlineSmall.copy(textAlign = TextAlign.Center),
@@ -257,46 +312,25 @@ private fun RepetitionInput(
             ),
         )
         FilledTonalIconButton(
-            onClick = { input = ((count ?: 0) + 1).toString() },
+            onClick = { updateDraft(draft.editReps(((count ?: 0) + 1).toString())) },
             enabled = enabled && count != Int.MAX_VALUE,
             modifier = Modifier.size(48.dp).semantics { contentDescription = strings.increaseRepetitions },
         ) { Icon(Icons.Default.Add, null) }
     }
-    if (dumbbellLoad != DumbbellLoad.None) {
-        val label = when (dumbbellLoad) {
-            DumbbellLoad.Single -> strings.weightSingleLabel
-            DumbbellLoad.Pair -> strings.weightPerDumbbellLabel
-            DumbbellLoad.None -> ""
-        }
-        val description = when (dumbbellLoad) {
-            DumbbellLoad.Single -> strings.weightSingleContentDescription
-            DumbbellLoad.Pair -> strings.weightPerDumbbellContentDescription
-            DumbbellLoad.None -> ""
-        }
+    val weightCopy = if (state.showWeightInput) weightFieldCopy(dumbbellLoad, strings) else null
+    if (weightCopy != null) {
+        val supportingMessage = if (state.showWeightError) strings.weightInvalidError else weightCopy.helper
         Spacer(Modifier.height(4.dp))
-        Text(label, color = Color.White, textAlign = TextAlign.Center)
-        if (dumbbellLoad == DumbbellLoad.Pair) {
-            Text(
-                strings.weightPerDumbbellHelper,
-                color = Color(0xFFDCEAE1),
-                style = MaterialTheme.typography.bodySmall,
-                textAlign = TextAlign.Center,
-                modifier = Modifier.padding(top = 2.dp),
-            )
-        }
+        Text(weightCopy.label, color = Color.White, textAlign = TextAlign.Center)
         OutlinedTextField(
-            value = weightInput,
-            onValueChange = { value ->
-                if (isValidWeightDraft(value)) {
-                    weightInput = value
-                }
-            },
+            value = weightText,
+            onValueChange = { value -> updateDraft(draft.editWeight(value)) },
             enabled = enabled,
             isError = state.showWeightError,
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(top = 8.dp)
-                .semantics { contentDescription = description },
+                .semantics { contentDescription = weightCopy.contentDescription },
             textStyle = MaterialTheme.typography.titleLarge.copy(textAlign = TextAlign.Center),
             placeholder = {
                 Text(
@@ -307,6 +341,17 @@ private fun RepetitionInput(
                 )
             },
             suffix = { Text(strings.weightUnitKg, color = Muted) },
+            supportingText = supportingMessage?.let { message ->
+                {
+                    Text(
+                        message,
+                        color = if (state.showWeightError) Color(0xFFFFDAD6) else Color(0xFFDCEAE1),
+                        style = MaterialTheme.typography.bodySmall,
+                        textAlign = TextAlign.Center,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                }
+            },
             singleLine = true,
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
             shape = RoundedCornerShape(14.dp),
@@ -316,24 +361,22 @@ private fun RepetitionInput(
                 errorContainerColor = Color.White,
                 focusedBorderColor = Lime,
                 errorBorderColor = Color(0xFFFFB4AB),
+                focusedSupportingTextColor = Color(0xFFDCEAE1),
+                unfocusedSupportingTextColor = Color(0xFFDCEAE1),
+                errorSupportingTextColor = Color(0xFFFFDAD6),
             ),
         )
-        if (state.showWeightError) {
-            Text(
-                strings.weightInvalidError,
-                color = Color(0xFFFFDAD6),
-                style = MaterialTheme.typography.bodySmall,
-                textAlign = TextAlign.Center,
-                modifier = Modifier.padding(top = 6.dp),
-            )
-        }
         Spacer(Modifier.height(14.dp))
     }
     Action(
         if (count == 0) strings.confirmSkippedSet else strings.confirmReps,
-        enabled && state.canConfirm,
+        enabled && count != null,
     ) {
-        confirm(checkNotNull(count), state.weightKg)
+        if (state.canConfirm) {
+            confirm(checkNotNull(count), state.weightKg)
+        } else {
+            updateDraft(draft.onConfirmAttempt())
+        }
     }
     if (count != 0) {
         TextButton(onClick = { confirm(0, null) }, enabled = enabled) {
