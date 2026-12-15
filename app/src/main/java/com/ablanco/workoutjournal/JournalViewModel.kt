@@ -67,6 +67,7 @@ class JournalViewModel internal constructor(
         private set
     var error by mutableStateOf(false)
         private set
+    val currentZone: ZoneId get() = zone()
 
     init {
         if (guide == null && savedState.contains(GUIDE_STATE_KEY)) {

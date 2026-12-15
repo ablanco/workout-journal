@@ -87,6 +87,16 @@ sealed interface AppStrings {
     val settingsPermissionDeniedTitle: String
     val settingsPermissionDeniedBody: String
     val settingsEnableNotifications: String
+    val progressSectionTitle: String
+    val savedWorkoutsSectionTitle: String
+    val chartRoutineSelectorLabel: String
+    val chartDurationAxisLabel: String
+    val chartNoCompletedTitle: String
+    val chartNoCompletedBody: String
+    val chartPartialOnlyNote: String
+    val chartPreviousSession: String
+    val chartNextSession: String
+    val chartOpenDetails: String
 
     fun weekOfCycle(weekNumber: Int, totalWeeks: Int): String
     fun weeklyProgressLabel(completed: Int, total: Int): String
@@ -116,6 +126,10 @@ sealed interface AppStrings {
     fun settingsCycleSummary(daysPerWeek: Int, totalWeeks: Int): String
     fun settingsRemindersCount(count: Int): String
     fun settingsRemoveReminderTime(time: String): String
+    fun chartCompletedSessionsCount(count: Int): String
+    fun chartSessionPosition(current: Int, total: Int): String
+    fun chartPointSummary(dateTime: String, duration: String, reps: Long): String
+    fun chartAccessibilityDescription(routineName: String, count: Int): String
 }
 
 private object EnglishStrings : AppStrings {
@@ -198,6 +212,16 @@ private object EnglishStrings : AppStrings {
     override val settingsPermissionDeniedTitle = "Notifications are off"
     override val settingsPermissionDeniedBody = "Your reminder times are saved, but Android notifications are blocked for this app."
     override val settingsEnableNotifications = "Enable notifications"
+    override val progressSectionTitle = "Progress"
+    override val savedWorkoutsSectionTitle = "Saved workouts"
+    override val chartRoutineSelectorLabel = "Routine"
+    override val chartDurationAxisLabel = "Total time"
+    override val chartNoCompletedTitle = "No completed sessions yet"
+    override val chartNoCompletedBody = "Complete all sets of this routine to plot its duration and repetitions here."
+    override val chartPartialOnlyNote = "Partial sessions for this routine remain visible in your history below."
+    override val chartPreviousSession = "Previous session"
+    override val chartNextSession = "Next session"
+    override val chartOpenDetails = "Inspect session"
 
     override fun weekOfCycle(weekNumber: Int, totalWeeks: Int) = "Week $weekNumber of $totalWeeks"
 
@@ -245,6 +269,13 @@ private object EnglishStrings : AppStrings {
     }
     override fun settingsRemindersCount(count: Int) = if (count == 1) "1 reminder" else "$count reminders"
     override fun settingsRemoveReminderTime(time: String) = "Remove $time reminder"
+    override fun chartCompletedSessionsCount(count: Int) =
+        if (count == 1) "1 completed session" else "$count completed sessions"
+    override fun chartSessionPosition(current: Int, total: Int) = "Session $current of $total"
+    override fun chartPointSummary(dateTime: String, duration: String, reps: Long) =
+        "$dateTime, $duration, $reps reps"
+    override fun chartAccessibilityDescription(routineName: String, count: Int) =
+        "Duration chart for $routineName with ${chartCompletedSessionsCount(count)}"
 }
 
 private object SpanishStrings : AppStrings {
@@ -327,6 +358,16 @@ private object SpanishStrings : AppStrings {
     override val settingsPermissionDeniedTitle = "Notificaciones desactivadas"
     override val settingsPermissionDeniedBody = "Tus horas de recordatorio están guardadas, pero las notificaciones de Android están bloqueadas para esta aplicación."
     override val settingsEnableNotifications = "Activar notificaciones"
+    override val progressSectionTitle = "Progreso"
+    override val savedWorkoutsSectionTitle = "Entrenamientos guardados"
+    override val chartRoutineSelectorLabel = "Rutina"
+    override val chartDurationAxisLabel = "Tiempo total"
+    override val chartNoCompletedTitle = "Aún no hay sesiones completadas"
+    override val chartNoCompletedBody = "Completa todas las series de esta rutina para ver aquí su duración y repeticiones."
+    override val chartPartialOnlyNote = "Las sesiones parciales de esta rutina siguen visibles en tu historial abajo."
+    override val chartPreviousSession = "Sesión anterior"
+    override val chartNextSession = "Sesión siguiente"
+    override val chartOpenDetails = "Ver detalles"
 
     override fun weekOfCycle(weekNumber: Int, totalWeeks: Int) = "Semana $weekNumber de $totalWeeks"
 
@@ -375,6 +416,13 @@ private object SpanishStrings : AppStrings {
     }
     override fun settingsRemindersCount(count: Int) = if (count == 1) "1 recordatorio" else "$count recordatorios"
     override fun settingsRemoveReminderTime(time: String) = "Eliminar recordatorio de las $time"
+    override fun chartCompletedSessionsCount(count: Int) =
+        if (count == 1) "1 sesión completada" else "$count sesiones completadas"
+    override fun chartSessionPosition(current: Int, total: Int) = "Sesión $current de $total"
+    override fun chartPointSummary(dateTime: String, duration: String, reps: Long) =
+        "$dateTime, $duration, $reps reps"
+    override fun chartAccessibilityDescription(routineName: String, count: Int) =
+        "Gráfico de duración de $routineName con ${chartCompletedSessionsCount(count)}"
 }
 
 fun appStrings(language: AppLanguage): AppStrings = when (language) {
@@ -465,6 +513,8 @@ enum class TimestampStyle {
     HistoryCard,
     SessionDetails,
     SetTime,
+    SetDateTime,
+    ChartShortDate,
 }
 
 fun weekLabel(monday: LocalDate, language: AppLanguage = AppLanguage.En): String {
@@ -497,6 +547,20 @@ fun formatTimestamp(
     val zoned = Instant.ofEpochMilli(millis).atZone(zone)
     return when (style) {
         TimestampStyle.SetTime -> zoned.format(DateTimeFormatter.ofPattern("HH:mm:ss", Locale.ROOT))
+        TimestampStyle.SetDateTime -> {
+            val pattern = when (language) {
+                AppLanguage.En -> "MMM d, yyyy  ·  HH:mm:ss"
+                AppLanguage.Es -> "d MMM yyyy  ·  HH:mm:ss"
+            }
+            zoned.format(DateTimeFormatter.ofPattern(pattern, language.locale))
+        }
+        TimestampStyle.ChartShortDate -> {
+            val pattern = when (language) {
+                AppLanguage.En -> "MMM d"
+                AppLanguage.Es -> "d MMM"
+            }
+            zoned.format(DateTimeFormatter.ofPattern(pattern, language.locale))
+        }
         TimestampStyle.HistoryCard -> {
             val pattern = when (language) {
                 AppLanguage.En -> "EEE, MMM d, yyyy  ·  HH:mm"
@@ -514,4 +578,16 @@ fun formatTimestamp(
                 .replaceFirstChar { ch -> ch.titlecase(language.locale) }
         }
     }
+}
+
+fun formatSetTimestamp(
+    setStartedAt: Long,
+    sessionStartedAt: Long,
+    language: AppLanguage = AppLanguage.En,
+    zone: ZoneId = ZoneId.systemDefault(),
+): String {
+    val sessionDate = Instant.ofEpochMilli(sessionStartedAt).atZone(zone).toLocalDate()
+    val setDate = Instant.ofEpochMilli(setStartedAt).atZone(zone).toLocalDate()
+    val style = if (setDate != sessionDate) TimestampStyle.SetDateTime else TimestampStyle.SetTime
+    return formatTimestamp(setStartedAt, style, language, zone)
 }

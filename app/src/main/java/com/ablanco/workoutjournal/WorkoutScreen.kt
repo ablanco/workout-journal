@@ -129,7 +129,7 @@ fun Workout(session: WorkoutSession, model: JournalViewModel) {
         if (session.sets.isNotEmpty()) {
             Spacer(Modifier.height(20.dp))
             SectionTitle(strings.loggedSets)
-            SetList(session.sets)
+            SetList(session.sets, session.startedAt, model.currentZone)
         }
     }
     if (endingEarly) {

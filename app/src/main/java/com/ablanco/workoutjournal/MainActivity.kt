@@ -202,18 +202,22 @@ private fun Journal(
                                     Workout(session, model)
                                 }
                             }
-                            Screen.History -> History(
-                                history = model.history,
-                                busy = model.busy,
-                                open = model::showDetails,
-                                delete = model::deleteHistorySession,
-                            )
+                            Screen.History -> stateHolder.SaveableStateProvider(Screen.History) {
+                                History(
+                                    history = model.history,
+                                    busy = model.busy,
+                                    open = model::showDetails,
+                                    delete = model::deleteHistorySession,
+                                    zone = model.currentZone,
+                                )
+                            }
                             Screen.Details -> model.selected?.let {
                                 SessionDetails(
                                     session = it,
                                     busy = model.busy,
                                     back = { model.navigate(Screen.History) },
                                     delete = { model.deleteHistorySession(it) },
+                                    zone = model.currentZone,
                                 )
                             }
                             Screen.Settings -> stateHolder.SaveableStateProvider(Screen.Settings) {

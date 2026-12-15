@@ -20,11 +20,14 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.vectorResource
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import java.time.LocalDate
+import java.time.ZoneId
 
 private val Danger = Color(0xFFB3261E)
 
@@ -34,6 +37,7 @@ fun History(
     busy: Boolean,
     open: (WorkoutSession) -> Unit,
     delete: (WorkoutSession) -> Unit,
+    zone: ZoneId = ZoneId.systemDefault(),
 ) {
     val strings = LocalAppStrings.current
     val language = strings.language
@@ -45,10 +49,17 @@ fun History(
         verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
         item { PageTitle(strings.navHistory) }
+        item(key = "progress-chart") {
+            RoutineProgressChartCard(
+                history = history,
+                zone = zone,
+                onOpenSession = open,
+            )
+        }
         if (history.isEmpty()) {
             item {
                 Column(
-                    Modifier.fillMaxWidth().padding(vertical = 80.dp),
+                    Modifier.fillMaxWidth().padding(vertical = 36.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
                     Icon(ImageVector.vectorResource(R.drawable.ic_history), null, Modifier.size(44.dp), tint = Pine)
@@ -58,6 +69,12 @@ fun History(
                         strings.noSavedWorkoutsBody,
                         Modifier.padding(12.dp), color = Muted, textAlign = TextAlign.Center,
                     )
+                }
+            }
+        } else {
+            item(key = "saved-workouts-heading") {
+                Box(Modifier.padding(top = 6.dp).semantics(mergeDescendants = true) { heading() }) {
+                    SectionTitle(strings.savedWorkoutsSectionTitle)
                 }
             }
         }
@@ -73,7 +90,7 @@ fun History(
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Text(
-                            formatTimestamp(session.startedAt, TimestampStyle.HistoryCard, language),
+                            formatTimestamp(session.startedAt, TimestampStyle.HistoryCard, language, zone),
                             Modifier.weight(1f),
                             color = Muted,
                         )
@@ -137,6 +154,7 @@ fun SessionDetails(
     busy: Boolean,
     back: () -> Unit,
     delete: () -> Unit,
+    zone: ZoneId = ZoneId.systemDefault(),
 ) {
     val strings = LocalAppStrings.current
     val language = strings.language
@@ -165,7 +183,7 @@ fun SessionDetails(
         Spacer(Modifier.height(16.dp))
         PageTitle(routineName)
         Text(
-            formatTimestamp(session.startedAt, TimestampStyle.SessionDetails, language),
+            formatTimestamp(session.startedAt, TimestampStyle.SessionDetails, language, zone),
             Modifier.padding(vertical = 8.dp),
             color = Muted,
         )
@@ -181,7 +199,7 @@ fun SessionDetails(
         if (session.sets.isEmpty()) {
             Text(strings.noSetsRecorded, Modifier.padding(vertical = 16.dp), color = Muted)
         } else {
-            SetList(session.sets)
+            SetList(session.sets, session.startedAt, zone)
         }
     }
 
@@ -226,7 +244,11 @@ private fun DeleteSessionDialog(
 }
 
 @Composable
-fun SetList(sets: List<LoggedSet>) {
+fun SetList(
+    sets: List<LoggedSet>,
+    sessionStartedAt: Long,
+    zone: ZoneId = ZoneId.systemDefault(),
+) {
     val strings = LocalAppStrings.current
     val language = strings.language
     sets.groupBy { it.exercise }.forEach { (name, exerciseSets) ->
@@ -238,7 +260,7 @@ fun SetList(sets: List<LoggedSet>) {
                     Column(Modifier.weight(1f)) {
                         Text(if (set.reps == 0) strings.setSkipped(set.number) else strings.setReps(set.number, set.reps))
                         Text(
-                            formatTimestamp(set.startedAt, TimestampStyle.SetTime, language),
+                            formatSetTimestamp(set.startedAt, sessionStartedAt, language, zone),
                             style = MaterialTheme.typography.bodyMedium,
                             color = Muted,
                         )
