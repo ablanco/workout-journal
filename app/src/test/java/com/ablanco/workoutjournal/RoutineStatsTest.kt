@@ -124,21 +124,18 @@ class RoutineStatsTest {
                     startedAt = t1,
                     durationMillis = 1_200_000L,
                     totalReps = 90L,
-                    targetReps = 90L,
                 ),
                 RoutineChartPoint(
                     sessionId = 11,
                     startedAt = t2,
                     durationMillis = 1_050_000L,
                     totalReps = 9L,
-                    targetReps = 90L,
                 ),
                 RoutineChartPoint(
                     sessionId = 15,
                     startedAt = t3,
                     durationMillis = 990_000L,
                     totalReps = 108L,
-                    targetReps = 90L,
                 ),
             ),
             points,
@@ -307,7 +304,6 @@ class RoutineStatsTest {
                 startedAt = epochMillis(2026, 12, 7, 8, 0),
                 durationMillis = 600_000L, // 10:00
                 totalReps = 90,
-                targetReps = 90,
             ),
         )
         val singleLayout = checkNotNull(computeDurationChartLayout(single))
@@ -326,9 +322,9 @@ class RoutineStatsTest {
 
         // Multiple points with identical zero duration -> no divide-by-zero, distinct X positions
         val zeros = listOf(
-            RoutineChartPoint(1, epochMillis(2026, 12, 7, 8, 0), 0L, 9, 90),
-            RoutineChartPoint(2, epochMillis(2026, 12, 7, 9, 0), 0L, 18, 90),
-            RoutineChartPoint(3, epochMillis(2026, 12, 8, 8, 0), 0L, 27, 90),
+            RoutineChartPoint(1, epochMillis(2026, 12, 7, 8, 0), 0L, 9),
+            RoutineChartPoint(2, epochMillis(2026, 12, 7, 9, 0), 0L, 18),
+            RoutineChartPoint(3, epochMillis(2026, 12, 8, 8, 0), 0L, 27),
         )
         val zeroLayout = checkNotNull(computeDurationChartLayout(zeros))
         assertEquals(0L, zeroLayout.scale.minMillis)
@@ -341,9 +337,9 @@ class RoutineStatsTest {
 
         // Wide range (02:30 to 1:15:00) -> monotonic Y (longer duration is higher -> smaller yFraction)
         val wide = listOf(
-            RoutineChartPoint(1, epochMillis(2026, 12, 7, 8, 0), 150_000L, 45, 90), // 02:30
-            RoutineChartPoint(2, epochMillis(2026, 12, 9, 8, 0), 1_500_000L, 80, 90), // 25:00
-            RoutineChartPoint(3, epochMillis(2026, 12, 11, 8, 0), 4_500_000L, 95, 90), // 1:15:00
+            RoutineChartPoint(1, epochMillis(2026, 12, 7, 8, 0), 150_000L, 45), // 02:30
+            RoutineChartPoint(2, epochMillis(2026, 12, 9, 8, 0), 1_500_000L, 80), // 25:00
+            RoutineChartPoint(3, epochMillis(2026, 12, 11, 8, 0), 4_500_000L, 95), // 1:15:00
         )
         val wideLayout = checkNotNull(computeDurationChartLayout(wide))
         assertTrue(wideLayout.scale.minMillis >= 0L)
@@ -359,7 +355,45 @@ class RoutineStatsTest {
     }
 
     @Test
-    fun nearestChartPointIndexSelectsNearestColumnAndRespectsOptionalThreshold() {
+    fun projectChartPointsAlignsWithColumnCentersAndBounds() {
+        val singleLayout = checkNotNull(
+            computeDurationChartLayout(
+                listOf(RoutineChartPoint(1, epochMillis(2026, 12, 7, 8, 0), 600_000L, 90)),
+            ),
+        )
+        val singleProjected = projectChartPoints(
+            layout = singleLayout,
+            widthPx = 300f,
+            heightPx = 200f,
+            padX = 150f,
+            padY = 20f,
+        )
+        assertEquals(1, singleProjected.size)
+        assertEquals(150f, singleProjected[0].x, 0.0001f)
+        assertTrue(singleProjected[0].y in 20f..180f)
+
+        val threeLayout = DurationChartLayout(
+            scale = DurationAxisScale(0L, 600_000L, listOf(0L, 300_000L, 600_000L)),
+            coordinates = listOf(
+                ChartCoordinate(0f, 1f),
+                ChartCoordinate(0.5f, 0.5f),
+                ChartCoordinate(1f, 0f),
+            ),
+        )
+        // 3 equal slots of width 100px -> padX = 50px -> centers at 50, 150, 250
+        val threeProjected = projectChartPoints(
+            layout = threeLayout,
+            widthPx = 300f,
+            heightPx = 200f,
+            padX = 50f,
+            padY = 20f,
+        )
+        assertEquals(listOf(50f, 150f, 250f), threeProjected.map { it.x })
+        assertEquals(listOf(180f, 100f, 20f), threeProjected.map { it.y })
+    }
+
+    @Test
+    fun nearestChartPointIndexSelectsNearestColumnAndTieBreaksVertically() {
         assertNull(nearestChartPointIndex(10f, 10f, emptyList()))
 
         val points = listOf(
@@ -372,9 +406,9 @@ class RoutineStatsTest {
         assertEquals(0, nearestChartPointIndex(20f, 10f, points))
         assertEquals(2, nearestChartPointIndex(175f, 80f, points))
 
-        // Optional maxHorizontalDistancePx rejects taps outside threshold
-        assertNull(nearestChartPointIndex(50f, 50f, points, maxHorizontalDistancePx = 30f))
-        assertEquals(1, nearestChartPointIndex(85f, 50f, points, maxHorizontalDistancePx = 30f))
+        // Equal horizontal distance tie-breaks by vertical proximity
+        assertEquals(1, nearestChartPointIndex(50f, 30f, points))
+        assertEquals(0, nearestChartPointIndex(50f, 95f, points))
     }
 
     @Test
@@ -436,7 +470,6 @@ class RoutineStatsTest {
             en.chartPartialOnlyNote,
             en.chartPreviousSession,
             en.chartNextSession,
-            en.chartOpenDetails,
             en.chartCompletedSessionsCount(1),
             en.chartCompletedSessionsCount(3),
             en.chartSessionPosition(2, 4),
@@ -454,7 +487,6 @@ class RoutineStatsTest {
             es.chartPartialOnlyNote,
             es.chartPreviousSession,
             es.chartNextSession,
-            es.chartOpenDetails,
             es.chartCompletedSessionsCount(1),
             es.chartCompletedSessionsCount(3),
             es.chartSessionPosition(2, 4),

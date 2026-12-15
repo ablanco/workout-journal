@@ -53,7 +53,6 @@ fun History(
             RoutineProgressChartCard(
                 history = history,
                 zone = zone,
-                onOpenSession = open,
             )
         }
         if (history.isEmpty()) {

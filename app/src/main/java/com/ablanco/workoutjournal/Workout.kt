@@ -15,7 +15,6 @@ data class Exercise(val name: String, val equipment: String, val sets: Int, val 
 @Serializable
 data class Routine(val id: String, val name: String, val exercises: List<Exercise>) {
     val totalSets get() = exercises.sumOf { it.sets }
-    val targetReps get() = exercises.sumOf { it.sets.toLong() * it.target.toLong() }
 
     fun setAt(index: Int): Prescription? {
         var offset = index

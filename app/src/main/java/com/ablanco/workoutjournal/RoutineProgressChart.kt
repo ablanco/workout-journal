@@ -34,18 +34,19 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import java.time.ZoneId
 
 private val ChartPlotHeight = 168.dp
-private val ChartScrollStepWidth = 52.dp
-private val ChartScrollMinWidth = 240.dp
-private val ChartHorizontalPadding = 16.dp
+private val ChartPointColumnMinWidth = 64.dp
 private val ChartVerticalPadding = 12.dp
 private val CompleteBadgeBackground = Color(0xFFE6F4CE)
 private val PartialNoticeColor = Color(0xFF834310)
@@ -54,7 +55,6 @@ private val PartialNoticeColor = Color(0xFF834310)
 fun RoutineProgressChartCard(
     history: List<WorkoutSession>,
     zone: ZoneId = ZoneId.systemDefault(),
-    onOpenSession: (WorkoutSession) -> Unit,
 ) {
     val strings = LocalAppStrings.current
     val language = strings.language
@@ -119,7 +119,6 @@ fun RoutineProgressChartCard(
                 selectedIndex = selectedIndex,
                 selectedRoutineId = selectedRoutineId,
                 chartDescription = strings.chartAccessibilityDescription(selectedRoutineName, points.size),
-                language = language,
                 zone = zone,
                 onSelectPoint = { index ->
                     rawSelectedSessionId = points[index].sessionId
@@ -130,7 +129,6 @@ fun RoutineProgressChartCard(
                 point = selectedPoint,
                 index = selectedIndex,
                 total = points.size,
-                language = language,
                 zone = zone,
                 onPrevious = if (selectedIndex > 0) {
                     { rawSelectedSessionId = points[selectedIndex - 1].sessionId }
@@ -141,9 +139,6 @@ fun RoutineProgressChartCard(
                     { rawSelectedSessionId = points[selectedIndex + 1].sessionId }
                 } else {
                     null
-                },
-                onOpenDetails = history.firstOrNull { it.id == selectedPoint.sessionId }?.let { session ->
-                    { onOpenSession(session) }
                 },
             )
         }
@@ -261,19 +256,13 @@ private fun DurationLinePlot(
     selectedIndex: Int,
     selectedRoutineId: String,
     chartDescription: String,
-    language: AppLanguage,
     zone: ZoneId,
     onSelectPoint: (Int) -> Unit,
 ) {
-    val scrollable = points.size > 7
-    val scrollState = rememberScrollState()
-    LaunchedEffect(selectedRoutineId, selectedIndex, points.size) {
-        if (scrollable && points.size > 1) {
-            val fraction = selectedIndex.toFloat() / (points.size - 1).toFloat()
-            val target = (fraction * scrollState.maxValue).toInt().coerceIn(0, scrollState.maxValue)
-            scrollState.animateScrollTo(target)
-        }
-    }
+    val strings = LocalAppStrings.current
+    val language = strings.language
+    val density = LocalDensity.current
+    val footerItemShape = RoundedCornerShape(10.dp)
 
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Top) {
         Column(
@@ -295,138 +284,192 @@ private fun DurationLinePlot(
             }
         }
 
-        Column(Modifier.weight(1f)) {
-            val canvasModifier = if (scrollable) {
-                val plotWidth = maxOf(
-                    ChartScrollMinWidth,
-                    ChartScrollStepWidth * (points.size - 1) + ChartHorizontalPadding * 2,
-                )
-                Modifier
-                    .fillMaxWidth()
-                    .horizontalScroll(scrollState)
-                    .width(plotWidth)
-            } else {
-                Modifier.fillMaxWidth()
+        BoxWithConstraints(Modifier.weight(1f)) {
+            val viewportWidth = maxWidth
+            val fontScale = density.fontScale.coerceIn(1f, 1.5f)
+            val minColumnWidth = ChartPointColumnMinWidth * fontScale
+            val contentWidth = maxOf(viewportWidth, minColumnWidth * points.size)
+            val scrollable = contentWidth > viewportWidth
+            val scrollState = rememberScrollState()
+            val viewportWidthPx = with(density) { viewportWidth.toPx() }
+            val contentWidthPx = with(density) { contentWidth.toPx() }
+
+            LaunchedEffect(selectedRoutineId, selectedIndex, points.size, scrollState.maxValue) {
+                if (scrollable && points.isNotEmpty() && scrollState.maxValue in 1 until Int.MAX_VALUE) {
+                    val slotWidthPx = contentWidthPx / points.size.toFloat()
+                    val selectedCenterPx = (selectedIndex + 0.5f) * slotWidthPx
+                    val target = (selectedCenterPx - viewportWidthPx / 2f)
+                        .toInt()
+                        .coerceIn(0, scrollState.maxValue)
+                    scrollState.animateScrollTo(target)
+                }
             }
 
             Box(
-                modifier = canvasModifier
-                    .height(ChartPlotHeight)
-                    .semantics { contentDescription = chartDescription },
+                modifier = if (scrollable) {
+                    Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(scrollState)
+                } else {
+                    Modifier.fillMaxWidth()
+                },
             ) {
-                Canvas(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .pointerInput(points, layout) {
-                            detectTapGestures { tapOffset ->
-                                val padX = ChartHorizontalPadding.toPx()
-                                val padY = ChartVerticalPadding.toPx()
-                                val usableW = (size.width - padX * 2f).coerceAtLeast(1f)
-                                val usableH = (size.height - padY * 2f).coerceAtLeast(1f)
-                                val pixelPoints = layout.coordinates.map { coord ->
-                                    ChartPixelPoint(
-                                        x = padX + coord.xFraction * usableW,
-                                        y = padY + coord.yFraction * usableH,
-                                    )
-                                }
-                                nearestChartPointIndex(tapOffset.x, tapOffset.y, pixelPoints)
-                                    ?.let(onSelectPoint)
+                Column(Modifier.width(contentWidth)) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(ChartPlotHeight)
+                            .semantics { contentDescription = chartDescription },
+                    ) {
+                        Canvas(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .pointerInput(points, layout) {
+                                    detectTapGestures { tapOffset ->
+                                        val padX = (size.width.toFloat() / points.size.toFloat()) / 2f
+                                        val padY = ChartVerticalPadding.toPx()
+                                        val pixelPoints = projectChartPoints(
+                                            layout = layout,
+                                            widthPx = size.width.toFloat(),
+                                            heightPx = size.height.toFloat(),
+                                            padX = padX,
+                                            padY = padY,
+                                        )
+                                        nearestChartPointIndex(tapOffset.x, tapOffset.y, pixelPoints)
+                                            ?.let(onSelectPoint)
+                                    }
+                                },
+                        ) {
+                            val padX = (size.width / points.size.toFloat()) / 2f
+                            val padY = ChartVerticalPadding.toPx()
+                            val usableH = (size.height - padY * 2f).coerceAtLeast(0f)
+                            val bottomY = padY + usableH
+
+                            // Horizontal gridlines aligned with max, mid, min ticks
+                            listOf(0f, 0.5f, 1f).forEach { fraction ->
+                                val y = padY + fraction * usableH
+                                drawLine(
+                                    color = Line,
+                                    start = Offset(0f, y),
+                                    end = Offset(size.width, y),
+                                    strokeWidth = 1.dp.toPx(),
+                                )
                             }
-                        },
-                ) {
-                    val padX = ChartHorizontalPadding.toPx()
-                    val padY = ChartVerticalPadding.toPx()
-                    val usableW = (size.width - padX * 2f).coerceAtLeast(1f)
-                    val usableH = (size.height - padY * 2f).coerceAtLeast(1f)
-                    val bottomY = padY + usableH
 
-                    // Horizontal gridlines aligned with max, mid, min ticks
-                    listOf(0f, 0.5f, 1f).forEach { fraction ->
-                        val y = padY + fraction * usableH
-                        drawLine(
-                            color = Line,
-                            start = Offset(0f, y),
-                            end = Offset(size.width, y),
-                            strokeWidth = 1.dp.toPx(),
-                        )
-                    }
+                            val offsets = projectChartPoints(
+                                layout = layout,
+                                widthPx = size.width,
+                                heightPx = size.height,
+                                padX = padX,
+                                padY = padY,
+                            ).map { Offset(it.x, it.y) }
 
-                    val offsets = layout.coordinates.map { coord ->
-                        Offset(
-                            x = padX + coord.xFraction * usableW,
-                            y = padY + coord.yFraction * usableH,
-                        )
-                    }
+                            // Vertical guide at the selected point
+                            val selectedOffset = offsets[selectedIndex]
+                            drawLine(
+                                color = Pine.copy(alpha = 0.22f),
+                                start = Offset(selectedOffset.x, padY),
+                                end = Offset(selectedOffset.x, bottomY),
+                                strokeWidth = 1.5.dp.toPx(),
+                            )
 
-                    // Vertical guide at the selected point
-                    val selectedOffset = offsets[selectedIndex]
-                    drawLine(
-                        color = Pine.copy(alpha = 0.22f),
-                        start = Offset(selectedOffset.x, padY),
-                        end = Offset(selectedOffset.x, bottomY),
-                        strokeWidth = 1.5.dp.toPx(),
-                    )
+                            if (offsets.size >= 2) {
+                                val areaPath = Path().apply {
+                                    moveTo(offsets.first().x, bottomY)
+                                    offsets.forEach { lineTo(it.x, it.y) }
+                                    lineTo(offsets.last().x, bottomY)
+                                    close()
+                                }
+                                drawPath(areaPath, color = Pine.copy(alpha = 0.08f))
 
-                    if (offsets.size >= 2) {
-                        val areaPath = Path().apply {
-                            moveTo(offsets.first().x, bottomY)
-                            offsets.forEach { lineTo(it.x, it.y) }
-                            lineTo(offsets.last().x, bottomY)
-                            close()
-                        }
-                        drawPath(areaPath, color = Pine.copy(alpha = 0.08f))
+                                val linePath = Path().apply {
+                                    moveTo(offsets.first().x, offsets.first().y)
+                                    offsets.drop(1).forEach { lineTo(it.x, it.y) }
+                                }
+                                drawPath(
+                                    path = linePath,
+                                    color = Pine,
+                                    style = Stroke(
+                                        width = 2.5.dp.toPx(),
+                                        cap = StrokeCap.Round,
+                                        join = StrokeJoin.Round,
+                                    ),
+                                )
+                            }
 
-                        val linePath = Path().apply {
-                            moveTo(offsets.first().x, offsets.first().y)
-                            offsets.drop(1).forEach { lineTo(it.x, it.y) }
-                        }
-                        drawPath(
-                            path = linePath,
-                            color = Pine,
-                            style = Stroke(
-                                width = 2.5.dp.toPx(),
-                                cap = StrokeCap.Round,
-                                join = StrokeJoin.Round,
-                            ),
-                        )
-                    }
-
-                    offsets.forEachIndexed { index, center ->
-                        if (index == selectedIndex) {
-                            drawCircle(color = Pine, radius = 8.5.dp.toPx(), center = center)
-                            drawCircle(color = Lime, radius = 4.5.dp.toPx(), center = center)
-                        } else {
-                            drawCircle(color = Color.White, radius = 6.dp.toPx(), center = center)
-                            drawCircle(color = Pine, radius = 4.5.dp.toPx(), center = center)
+                            offsets.forEachIndexed { index, center ->
+                                if (index == selectedIndex) {
+                                    drawCircle(color = Pine, radius = 8.5.dp.toPx(), center = center)
+                                    drawCircle(color = Lime, radius = 4.5.dp.toPx(), center = center)
+                                } else {
+                                    drawCircle(color = Color.White, radius = 6.dp.toPx(), center = center)
+                                    drawCircle(color = Pine, radius = 4.5.dp.toPx(), center = center)
+                                }
+                            }
                         }
                     }
-                }
-            }
 
-            Spacer(Modifier.height(6.dp))
-            if (points.size == 1) {
-                Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
-                    Text(
-                        formatTimestamp(points.first().startedAt, TimestampStyle.ChartShortDate, language, zone),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = Muted,
-                    )
-                }
-            } else {
-                Row(
-                    Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                ) {
-                    Text(
-                        formatTimestamp(points.first().startedAt, TimestampStyle.ChartShortDate, language, zone),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = Muted,
-                    )
-                    Text(
-                        formatTimestamp(points.last().startedAt, TimestampStyle.ChartShortDate, language, zone),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = Muted,
-                    )
+                    Spacer(Modifier.height(6.dp))
+
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .selectableGroup(),
+                    ) {
+                        points.forEachIndexed { index, point ->
+                            val isSelected = index == selectedIndex
+                            val shortDate = formatTimestamp(
+                                point.startedAt,
+                                TimestampStyle.ChartShortDate,
+                                language,
+                                zone,
+                            )
+                            val duration = clockText(point.durationMillis)
+                            Column(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .defaultMinSize(minHeight = 48.dp)
+                                    .padding(horizontal = 2.dp)
+                                    .clip(footerItemShape)
+                                    .background(if (isSelected) CompleteBadgeBackground else Color.Transparent)
+                                    .selectable(
+                                        selected = isSelected,
+                                        role = Role.Tab,
+                                        onClick = { onSelectPoint(index) },
+                                    )
+                                    .clearAndSetSemantics {
+                                        contentDescription = strings.chartPointSummary(
+                                            shortDate,
+                                            duration,
+                                            point.totalReps,
+                                        )
+                                    }
+                                    .padding(horizontal = 4.dp, vertical = 6.dp),
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.Center,
+                            ) {
+                                Text(
+                                    text = strings.repsCount(point.totalReps),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontWeight = if (isSelected) FontWeight.Bold else FontWeight.SemiBold,
+                                    color = if (isSelected) Pine else Ink,
+                                    maxLines = 1,
+                                    softWrap = false,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                                Spacer(Modifier.height(2.dp))
+                                Text(
+                                    text = shortDate,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal,
+                                    color = if (isSelected) Pine else Muted,
+                                    maxLines = 1,
+                                    softWrap = false,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
+                        }
+                    }
                 }
             }
         }
@@ -438,14 +481,12 @@ private fun SelectedPointDetailCard(
     point: RoutineChartPoint,
     index: Int,
     total: Int,
-    language: AppLanguage,
     zone: ZoneId,
     onPrevious: (() -> Unit)?,
     onNext: (() -> Unit)?,
-    onOpenDetails: (() -> Unit)?,
 ) {
     val strings = LocalAppStrings.current
-    val dateTime = formatTimestamp(point.startedAt, TimestampStyle.HistoryCard, language, zone)
+    val dateTime = formatTimestamp(point.startedAt, TimestampStyle.HistoryCard, strings.language, zone)
     val duration = clockText(point.durationMillis)
 
     Surface(
@@ -496,7 +537,7 @@ private fun SelectedPointDetailCard(
             Column(
                 Modifier
                     .fillMaxWidth()
-                    .semantics(mergeDescendants = true) {
+                    .clearAndSetSemantics {
                         contentDescription = strings.chartPointSummary(dateTime, duration, point.totalReps)
                     },
                 verticalArrangement = Arrangement.spacedBy(8.dp),
@@ -522,22 +563,6 @@ private fun SelectedPointDetailCard(
                         strings.repsCount(point.totalReps),
                         Pine,
                         CompleteBadgeBackground,
-                    )
-                }
-            }
-
-            if (onOpenDetails != null) {
-                TextButton(
-                    onClick = onOpenDetails,
-                    modifier = Modifier.heightIn(min = 48.dp),
-                    contentPadding = PaddingValues(horizontal = 4.dp, vertical = 8.dp),
-                ) {
-                    Text(strings.chartOpenDetails, fontWeight = FontWeight.SemiBold)
-                    Spacer(Modifier.width(4.dp))
-                    Icon(
-                        Icons.AutoMirrored.Filled.KeyboardArrowRight,
-                        contentDescription = null,
-                        modifier = Modifier.size(18.dp),
                     )
                 }
             }

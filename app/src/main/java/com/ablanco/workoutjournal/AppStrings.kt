@@ -96,7 +96,6 @@ sealed interface AppStrings {
     val chartPartialOnlyNote: String
     val chartPreviousSession: String
     val chartNextSession: String
-    val chartOpenDetails: String
 
     fun weekOfCycle(weekNumber: Int, totalWeeks: Int): String
     fun weeklyProgressLabel(completed: Int, total: Int): String
@@ -128,7 +127,8 @@ sealed interface AppStrings {
     fun settingsRemoveReminderTime(time: String): String
     fun chartCompletedSessionsCount(count: Int): String
     fun chartSessionPosition(current: Int, total: Int): String
-    fun chartPointSummary(dateTime: String, duration: String, reps: Long): String
+    fun chartPointSummary(dateTime: String, duration: String, reps: Long): String =
+        "$dateTime, $duration, ${repsCount(reps)}"
     fun chartAccessibilityDescription(routineName: String, count: Int): String
 }
 
@@ -221,7 +221,6 @@ private object EnglishStrings : AppStrings {
     override val chartPartialOnlyNote = "Partial sessions for this routine remain visible in your history below."
     override val chartPreviousSession = "Previous session"
     override val chartNextSession = "Next session"
-    override val chartOpenDetails = "Inspect session"
 
     override fun weekOfCycle(weekNumber: Int, totalWeeks: Int) = "Week $weekNumber of $totalWeeks"
 
@@ -272,8 +271,6 @@ private object EnglishStrings : AppStrings {
     override fun chartCompletedSessionsCount(count: Int) =
         if (count == 1) "1 completed session" else "$count completed sessions"
     override fun chartSessionPosition(current: Int, total: Int) = "Session $current of $total"
-    override fun chartPointSummary(dateTime: String, duration: String, reps: Long) =
-        "$dateTime, $duration, $reps reps"
     override fun chartAccessibilityDescription(routineName: String, count: Int) =
         "Duration chart for $routineName with ${chartCompletedSessionsCount(count)}"
 }
@@ -367,7 +364,6 @@ private object SpanishStrings : AppStrings {
     override val chartPartialOnlyNote = "Las sesiones parciales de esta rutina siguen visibles en tu historial abajo."
     override val chartPreviousSession = "Sesión anterior"
     override val chartNextSession = "Sesión siguiente"
-    override val chartOpenDetails = "Ver detalles"
 
     override fun weekOfCycle(weekNumber: Int, totalWeeks: Int) = "Semana $weekNumber de $totalWeeks"
 
@@ -419,8 +415,6 @@ private object SpanishStrings : AppStrings {
     override fun chartCompletedSessionsCount(count: Int) =
         if (count == 1) "1 sesión completada" else "$count sesiones completadas"
     override fun chartSessionPosition(current: Int, total: Int) = "Sesión $current de $total"
-    override fun chartPointSummary(dateTime: String, duration: String, reps: Long) =
-        "$dateTime, $duration, $reps reps"
     override fun chartAccessibilityDescription(routineName: String, count: Int) =
         "Gráfico de duración de $routineName con ${chartCompletedSessionsCount(count)}"
 }

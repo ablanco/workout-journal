@@ -1,5 +1,7 @@
 package com.ablanco.workoutjournal
 
+private val ChronologicalSessionOrder = compareBy<WorkoutSession>({ it.startedAt }, { it.id })
+
 data class RoutineOption(
     val id: String,
     val routine: Routine,
@@ -11,7 +13,6 @@ data class RoutineChartPoint(
     val startedAt: Long,
     val durationMillis: Long,
     val totalReps: Long,
-    val targetReps: Long,
 )
 
 fun chartRoutineOptions(
@@ -35,7 +36,7 @@ fun chartRoutineOptions(
     val legacyLatestById = linkedMapOf<String, WorkoutSession>()
     history
         .filter { it.routine.id !in catalogIds }
-        .sortedWith(compareBy<WorkoutSession>({ it.startedAt }, { it.id }).reversed())
+        .sortedWith(ChronologicalSessionOrder.reversed())
         .forEach { session ->
             legacyLatestById.putIfAbsent(session.routine.id, session)
         }
@@ -62,7 +63,7 @@ fun defaultChartRoutineId(
     }
     val mostRecentCompletedId = history
         .filter { it.complete }
-        .maxWithOrNull(compareBy<WorkoutSession>({ it.startedAt }, { it.id }))
+        .maxWithOrNull(ChronologicalSessionOrder)
         ?.routine
         ?.id
     if (mostRecentCompletedId != null && options.any { it.id == mostRecentCompletedId }) {
@@ -76,14 +77,13 @@ fun routineChartPoints(
     routineId: String,
 ): List<RoutineChartPoint> = history
     .filter { it.routine.id == routineId && it.complete }
-    .sortedWith(compareBy<WorkoutSession>({ it.startedAt }, { it.id }))
+    .sortedWith(ChronologicalSessionOrder)
     .map { session ->
         RoutineChartPoint(
             sessionId = session.id,
             startedAt = session.startedAt,
             durationMillis = checkNotNull(session.duration),
             totalReps = session.totalReps,
-            targetReps = session.routine.targetReps,
         )
     }
 
@@ -183,11 +183,27 @@ fun computeDurationChartLayout(points: List<RoutineChartPoint>): DurationChartLa
     return DurationChartLayout(scale = scale, coordinates = coordinates)
 }
 
+fun projectChartPoints(
+    layout: DurationChartLayout,
+    widthPx: Float,
+    heightPx: Float,
+    padX: Float,
+    padY: Float,
+): List<ChartPixelPoint> {
+    val usableW = (widthPx - padX * 2f).coerceAtLeast(0f)
+    val usableH = (heightPx - padY * 2f).coerceAtLeast(0f)
+    return layout.coordinates.map { coord ->
+        ChartPixelPoint(
+            x = padX + coord.xFraction * usableW,
+            y = padY + coord.yFraction * usableH,
+        )
+    }
+}
+
 fun nearestChartPointIndex(
     tapX: Float,
     tapY: Float,
     points: List<ChartPixelPoint>,
-    maxHorizontalDistancePx: Float? = null,
 ): Int? {
     if (points.isEmpty()) return null
     var bestIndex: Int? = null
@@ -196,7 +212,6 @@ fun nearestChartPointIndex(
     points.forEachIndexed { index, point ->
         val dx = kotlin.math.abs(tapX - point.x)
         val dy = kotlin.math.abs(tapY - point.y)
-        if (maxHorizontalDistancePx != null && dx > maxHorizontalDistancePx) return@forEachIndexed
         if (dx < bestDx || (dx == bestDx && dy < bestDy)) {
             bestIndex = index
             bestDx = dx
