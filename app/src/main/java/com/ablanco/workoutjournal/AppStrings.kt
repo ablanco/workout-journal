@@ -60,6 +60,9 @@ sealed interface AppStrings {
     val noSavedWorkoutsTitle: String
     val noSavedWorkoutsBody: String
     val noSetsRecorded: String
+    val cancel: String
+    val delete: String
+    val deleteWorkoutTitle: String
     val startingPosition: String
     val movement: String
     val formCues: String
@@ -106,6 +109,8 @@ sealed interface AppStrings {
     fun planWeek(week: String): String = "Plan  ·  $week"
     fun setSkipped(number: Int): String
     fun setReps(number: Int, reps: Int): String
+    fun deleteWorkoutBody(name: String): String
+    fun deleteWorkoutAction(name: String): String
     fun opensExternally(channel: String): String
     fun reminderTitle(pendingCount: Int): String
     fun settingsCycleSummary(daysPerWeek: Int, totalWeeks: Int): String
@@ -166,6 +171,9 @@ private object EnglishStrings : AppStrings {
     override val noSavedWorkoutsTitle = "No saved workouts yet"
     override val noSavedWorkoutsBody = "Save a workout to review your sets and times here."
     override val noSetsRecorded = "No sets recorded"
+    override val cancel = "Cancel"
+    override val delete = "Delete"
+    override val deleteWorkoutTitle = "Delete workout?"
     override val startingPosition = "Starting position"
     override val movement = "Movement"
     override val formCues = "Form cues"
@@ -222,6 +230,8 @@ private object EnglishStrings : AppStrings {
     override fun workoutElapsed(clock: String) = "Workout  ·  $clock"
     override fun setSkipped(number: Int) = "Set $number  ·  Skipped"
     override fun setReps(number: Int, reps: Int) = "Set $number  ·  $reps reps"
+    override fun deleteWorkoutBody(name: String) = "This permanently removes $name from your history."
+    override fun deleteWorkoutAction(name: String) = "Delete $name"
     override fun opensExternally(channel: String) = "$channel  ·  Opens externally"
     override fun reminderTitle(pendingCount: Int) = if (pendingCount == 1) {
         "1 routine pending this week"
@@ -290,6 +300,9 @@ private object SpanishStrings : AppStrings {
     override val noSavedWorkoutsTitle = "Aún no hay entrenamientos guardados"
     override val noSavedWorkoutsBody = "Guarda un entrenamiento para revisar aquí tus series y tiempos."
     override val noSetsRecorded = "No se registraron series"
+    override val cancel = "Cancelar"
+    override val delete = "Eliminar"
+    override val deleteWorkoutTitle = "¿Eliminar entrenamiento?"
     override val startingPosition = "Posición inicial"
     override val movement = "Movimiento"
     override val formCues = "Claves técnicas"
@@ -347,6 +360,8 @@ private object SpanishStrings : AppStrings {
     override fun workoutElapsed(clock: String) = "Entrenamiento  ·  $clock"
     override fun setSkipped(number: Int) = "Serie $number  ·  Omitida"
     override fun setReps(number: Int, reps: Int) = "Serie $number  ·  $reps reps"
+    override fun deleteWorkoutBody(name: String) = "Esto eliminará permanentemente $name de tu historial."
+    override fun deleteWorkoutAction(name: String) = "Eliminar $name"
     override fun opensExternally(channel: String) = "$channel  ·  Se abre externamente"
     override fun reminderTitle(pendingCount: Int) = if (pendingCount == 1) {
         "1 rutina pendiente esta semana"

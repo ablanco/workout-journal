@@ -21,7 +21,7 @@ Workout Journal is a native Android app for following a weekly exercise plan at 
 - The app keeps one active session. Within the same device boot, the user can return after backgrounding or an app restart with the saved sets and elapsed time intact.
 - A set with zero confirmed repetitions is skipped. Any positive repetition count counts as a performed set. The user can save a session with skipped sets or end the workout early. Both cases produce a partial session in history and leave the planned routine's existing status intact.
 - Each session records the routine, the date and time it took place, and the total elapsed time from start to finish. Each set records the exercise, set number, start time, completed repetitions, and elapsed time.
-- The history lets the user revisit past sessions and see their timings and repetition counts by exercise and set.
+- The history lets the user revisit past sessions, inspect their timings and repetition counts by exercise and set, and delete saved sessions (with confirmation).
 
 ## Reminders
 

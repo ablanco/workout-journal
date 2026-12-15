@@ -745,6 +745,65 @@ class WorkoutTest {
         assertEquals(2, combined.completedPlannedDayCount(week1Schedule, monday))
     }
 
+    @Test
+    fun deletingHistoryEntriesUpdatesHistoryWeeklyCreditDetailsAndPreservesActiveSession() {
+        val first = perform(fullBody, monday, List(fullBody.totalSets) { 10 }).copy(id = 1L)
+        val repeat = perform(fullBody, monday, List(fullBody.totalSets) { 12 }).copy(id = 2L)
+        val activeSession = WorkoutSession(
+            id = 3L,
+            routine = upperBody,
+            monday = monday.toString(),
+            startedAt = 120_000L,
+            startedElapsed = 5_000L,
+            plannedDay = DayOfWeek.WEDNESDAY.name,
+        )
+        val dao = FakeSessionDao(listOf(activeSession, repeat, first))
+        val model = JournalViewModel(
+            dao = dao,
+            savedState = SavedStateHandle(),
+            scope = CoroutineScope(Dispatchers.Unconfined),
+        )
+
+        assertEquals(activeSession, model.active)
+        assertEquals(listOf(repeat, first), model.history)
+        assertTrue(model.history.isComplete(fullBody, monday))
+
+        // Attempting to delete an active session is ignored.
+        model.deleteHistorySession(activeSession)
+        assertEquals(0, dao.deleteCalls)
+        assertEquals(activeSession, model.active)
+        assertEquals(listOf(repeat, first), model.history)
+
+        // Open details for the repeat session and delete it: navigates back to History,
+        // keeps weekly credit via the remaining completed session, and preserves active session.
+        model.showDetails(repeat)
+        assertEquals(Screen.Details, model.screen)
+        assertEquals(repeat, model.selected)
+
+        model.deleteHistorySession(repeat)
+        assertEquals(1, dao.deleteCalls)
+        assertEquals(listOf(first), model.history)
+        assertNull(model.selected)
+        assertEquals(Screen.History, model.screen)
+        assertEquals(activeSession, model.active)
+        assertTrue(model.history.isComplete(fullBody, monday))
+
+        // Storage failure leaves history intact and raises the error state.
+        dao.failDelete = true
+        model.deleteHistorySession(first)
+        assertTrue(model.error)
+        assertEquals(listOf(first), model.history)
+        model.dismissError()
+        dao.failDelete = false
+
+        // Deleting the last completed session removes it from history and reverts weekly credit.
+        model.deleteHistorySession(first)
+        assertFalse(model.error)
+        assertTrue(model.history.isEmpty())
+        assertFalse(model.history.isComplete(fullBody, monday))
+        assertEquals(activeSession, model.active)
+    }
+
     private fun completeViaModel(
         model: JournalViewModel,
         routine: Routine,

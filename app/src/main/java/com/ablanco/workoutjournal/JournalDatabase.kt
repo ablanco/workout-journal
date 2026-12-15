@@ -37,6 +37,9 @@ abstract class SessionDao {
     @Update
     protected abstract suspend fun update(session: WorkoutSession)
 
+    @Query("DELETE FROM sessions WHERE id = :id AND duration IS NOT NULL")
+    abstract suspend fun deleteHistorySession(id: Long): Int
+
     // Serialize starts and reject stale taps. Weekly credit is derived from the finished row.
     @Transaction
     open suspend fun save(previous: WorkoutSession?, next: WorkoutSession): WorkoutSession? {

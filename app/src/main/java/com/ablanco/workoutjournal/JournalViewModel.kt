@@ -198,6 +198,20 @@ class JournalViewModel internal constructor(
     fun confirm(session: WorkoutSession, reps: Int) = save(session, session.confirm(reps))
     fun finish(session: WorkoutSession) = save(session, session.finish(now().elapsedMillis))
 
+    fun deleteHistorySession(session: WorkoutSession) {
+        if (busy || session.duration == null) return
+        runOperation {
+            dao.deleteHistorySession(session.id)
+            history = history.filterNot { it.id == session.id }
+            if (selected?.id == session.id) {
+                selected = null
+                if (screen == Screen.Details) {
+                    screen = Screen.History
+                }
+            }
+        }
+    }
+
     private fun save(previous: WorkoutSession?, next: WorkoutSession) = runOperation {
         updateGuide(null)
         val saved = dao.save(previous, next)
@@ -225,8 +239,8 @@ class JournalViewModel internal constructor(
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (failure: Exception) {
-                android.util.Log.e("Journal", "Storage operation failed", failure)
                 error = true
+                runCatching { android.util.Log.e("Journal", "Storage operation failed", failure) }
             } finally {
                 busy = false
             }

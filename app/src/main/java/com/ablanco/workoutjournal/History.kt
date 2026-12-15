@@ -8,8 +8,13 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -21,10 +26,20 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import java.time.LocalDate
 
+private val Danger = Color(0xFFB3261E)
+
 @Composable
-fun History(history: List<WorkoutSession>, open: (WorkoutSession) -> Unit) {
+fun History(
+    history: List<WorkoutSession>,
+    busy: Boolean,
+    open: (WorkoutSession) -> Unit,
+    delete: (WorkoutSession) -> Unit,
+) {
     val strings = LocalAppStrings.current
     val language = strings.language
+    var pendingDeleteId by rememberSaveable { mutableStateOf<Long?>(null) }
+    val pendingDelete = pendingDeleteId?.let { id -> history.firstOrNull { it.id == id } }
+
     LazyColumn(
         Modifier.fillMaxSize(), contentPadding = PaddingValues(22.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp),
@@ -47,23 +62,55 @@ fun History(history: List<WorkoutSession>, open: (WorkoutSession) -> Unit) {
             }
         }
         items(history, key = { it.id }) { session ->
+            val routineName = localizedRoutineName(session.routine, language)
             Surface(
                 onClick = { open(session) }, shape = CardShape, color = Color.White,
                 modifier = Modifier.fillMaxWidth(),
             ) {
-                Column(Modifier.padding(20.dp)) {
-                    Text(formatTimestamp(session.startedAt, TimestampStyle.HistoryCard, language), color = Muted)
+                Column(Modifier.padding(start = 20.dp, top = 12.dp, end = 10.dp, bottom = 20.dp)) {
                     Row(
-                        Modifier.fillMaxWidth().padding(vertical = 10.dp),
+                        Modifier.fillMaxWidth(),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        Box(Modifier.weight(1f)) { SectionTitle(localizedRoutineName(session.routine, language)) }
+                        Text(
+                            formatTimestamp(session.startedAt, TimestampStyle.HistoryCard, language),
+                            Modifier.weight(1f),
+                            color = Muted,
+                        )
+                        IconButton(
+                            onClick = { pendingDeleteId = session.id },
+                            enabled = !busy,
+                            modifier = Modifier.sizeIn(minWidth = 48.dp, minHeight = 48.dp),
+                        ) {
+                            Icon(
+                                Icons.Default.Delete,
+                                contentDescription = strings.deleteWorkoutAction(routineName),
+                                tint = Muted,
+                            )
+                        }
+                    }
+                    Row(
+                        Modifier.fillMaxWidth().padding(end = 10.dp, bottom = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Box(Modifier.weight(1f)) { SectionTitle(routineName) }
                         Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null)
                     }
-                    Result(session)
+                    Box(Modifier.padding(end = 10.dp)) { Result(session) }
                 }
             }
         }
+    }
+
+    if (pendingDelete != null) {
+        DeleteSessionDialog(
+            session = pendingDelete,
+            onDismiss = { pendingDeleteId = null },
+            onConfirm = {
+                pendingDeleteId = null
+                delete(pendingDelete)
+            },
+        )
     }
 }
 
@@ -85,13 +132,38 @@ private fun Result(session: WorkoutSession) {
 }
 
 @Composable
-fun SessionDetails(session: WorkoutSession, back: () -> Unit) {
+fun SessionDetails(
+    session: WorkoutSession,
+    busy: Boolean,
+    back: () -> Unit,
+    delete: () -> Unit,
+) {
     val strings = LocalAppStrings.current
     val language = strings.language
+    val routineName = localizedRoutineName(session.routine, language)
+    var confirmDelete by rememberSaveable(session.id) { mutableStateOf(false) }
+
     Column(Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 12.dp)) {
-        BackBar(strings.navHistory, back)
+        Row(
+            Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween,
+        ) {
+            BackBar(strings.navHistory, back)
+            IconButton(
+                onClick = { confirmDelete = true },
+                enabled = !busy,
+                modifier = Modifier.sizeIn(minWidth = 48.dp, minHeight = 48.dp),
+            ) {
+                Icon(
+                    Icons.Default.Delete,
+                    contentDescription = strings.deleteWorkoutAction(routineName),
+                    tint = Muted,
+                )
+            }
+        }
         Spacer(Modifier.height(16.dp))
-        PageTitle(localizedRoutineName(session.routine, language))
+        PageTitle(routineName)
         Text(
             formatTimestamp(session.startedAt, TimestampStyle.SessionDetails, language),
             Modifier.padding(vertical = 8.dp),
@@ -112,6 +184,45 @@ fun SessionDetails(session: WorkoutSession, back: () -> Unit) {
             SetList(session.sets)
         }
     }
+
+    if (confirmDelete) {
+        DeleteSessionDialog(
+            session = session,
+            onDismiss = { confirmDelete = false },
+            onConfirm = {
+                confirmDelete = false
+                delete()
+            },
+        )
+    }
+}
+
+@Composable
+private fun DeleteSessionDialog(
+    session: WorkoutSession,
+    onDismiss: () -> Unit,
+    onConfirm: () -> Unit,
+) {
+    val strings = LocalAppStrings.current
+    val routineName = localizedRoutineName(session.routine, strings.language)
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(strings.deleteWorkoutTitle) },
+        text = { Text(strings.deleteWorkoutBody(routineName)) },
+        confirmButton = {
+            TextButton(
+                onClick = onConfirm,
+                colors = ButtonDefaults.textButtonColors(contentColor = Danger),
+            ) {
+                Text(strings.delete, fontWeight = FontWeight.SemiBold)
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text(strings.cancel)
+            }
+        },
+    )
 }
 
 @Composable

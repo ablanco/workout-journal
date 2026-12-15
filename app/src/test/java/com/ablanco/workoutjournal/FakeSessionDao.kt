@@ -7,7 +7,10 @@ internal class FakeSessionDao(
 ) : SessionDao() {
     private val stored = initialSessions.toMutableList()
     var saveGate: CompletableDeferred<Unit>? = null
+    var failDelete: Boolean = false
     var saveCalls: Int = 0
+        private set
+    var deleteCalls: Int = 0
         private set
 
     override suspend fun sessions(): List<WorkoutSession> = stored.toList()
@@ -23,6 +26,14 @@ internal class FakeSessionDao(
     override suspend fun update(session: WorkoutSession) {
         val index = stored.indexOfFirst { it.id == session.id }
         if (index >= 0) stored[index] = session
+    }
+
+    override suspend fun deleteHistorySession(id: Long): Int {
+        deleteCalls += 1
+        if (failDelete) error("Simulated delete failure")
+        val before = stored.size
+        stored.removeAll { it.id == id && it.duration != null }
+        return before - stored.size
     }
 
     override suspend fun save(previous: WorkoutSession?, next: WorkoutSession): WorkoutSession? {
