@@ -3,7 +3,7 @@
 ## Project context
 
 - Read [DESIGN.md](DESIGN.md) before changing workout routines, weekly planning, session tracking, history, reminders, statistics, or exercise instructions. It defines the expected product behavior.
-- When `.codegraph/` exists at the repository root, use `codegraph_explore` or `codegraph explore` before searching or reading source files. Otherwise, use `rg` to locate code.
+- CodeGraph MCP is available. Prefer CodeGraph MCP tools (starting with `codegraph_explore`, or `codegraph explore` via CLI if MCP isn't exposed) before searching or reading source files; fall back to `rg` only when CodeGraph is unavailable. Keep the `.codegraph/` index updated: run `codegraph init` if `.codegraph/` is missing (for example, in a fresh worktree) and `codegraph sync` after modifying files.
 
 ## Android development
 
