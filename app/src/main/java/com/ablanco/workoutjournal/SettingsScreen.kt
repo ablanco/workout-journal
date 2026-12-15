@@ -1,5 +1,7 @@
 package com.ablanco.workoutjournal
 
+import android.app.TimePickerDialog
+import android.text.format.DateFormat
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
@@ -10,7 +12,9 @@ import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -18,6 +22,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -28,6 +33,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import java.time.DayOfWeek
+import java.time.LocalTime
 
 @Composable
 fun SettingsScreen(
@@ -76,11 +82,11 @@ fun SettingsScreen(
             },
         )
 
-        ReminderHoursCard(
-            selectedHours = settings.reminderHours,
+        ReminderTimesCard(
+            selectedTimes = settings.reminderTimes,
             notificationsEnabled = notificationsEnabled,
-            onToggleHour = model::toggleReminderHour,
-            onClearAll = model::clearReminderHours,
+            onAddTime = model::addReminderTime,
+            onRemoveTime = model::removeReminderTime,
             onEnableNotifications = onEnableNotifications,
         )
 
@@ -229,14 +235,45 @@ private fun TrainingDaysCard(
 }
 
 @Composable
-private fun ReminderHoursCard(
-    selectedHours: Set<Int>,
+private fun ReminderTimesCard(
+    selectedTimes: Set<ReminderTime>,
     notificationsEnabled: Boolean,
-    onToggleHour: (Int) -> Unit,
-    onClearAll: () -> Unit,
+    onAddTime: (ReminderTime) -> Unit,
+    onRemoveTime: (ReminderTime) -> Unit,
     onEnableNotifications: () -> Unit,
 ) {
     val strings = LocalAppStrings.current
+    val context = LocalContext.current
+    val sortedTimes = remember(selectedTimes) { normalizeReminderTimes(selectedTimes) }
+    var showTimePicker by rememberSaveable { mutableStateOf(false) }
+    val latestOnAddTime by rememberUpdatedState(onAddTime)
+
+    if (showTimePicker) {
+        DisposableEffect(context) {
+            val initial = if (sortedTimes.isEmpty()) {
+                DEFAULT_REMINDER_TIME
+            } else {
+                val now = LocalTime.now()
+                ReminderTime(now.hour, now.minute)
+            }
+            val dialog = TimePickerDialog(
+                context,
+                { _, hour, minute ->
+                    latestOnAddTime(ReminderTime(hour, minute))
+                },
+                initial.hour,
+                initial.minute,
+                DateFormat.is24HourFormat(context),
+            )
+            dialog.setOnDismissListener { showTimePicker = false }
+            dialog.show()
+            onDispose {
+                dialog.setOnDismissListener(null)
+                dialog.dismiss()
+            }
+        }
+    }
+
     Column(
         Modifier
             .fillMaxWidth()
@@ -251,10 +288,10 @@ private fun ReminderHoursCard(
             Box(Modifier.semantics(mergeDescendants = true) { heading() }) {
                 SectionTitle(strings.settingsRemindersTitle)
             }
-            if (selectedHours.isEmpty()) {
+            if (sortedTimes.isEmpty()) {
                 Status(strings.settingsRemindersOff, Muted, Paper)
             } else {
-                Status(strings.settingsRemindersCount(selectedHours.size), Pine, Color(0xFFE6F4CE))
+                Status(strings.settingsRemindersCount(sortedTimes.size), Pine, Color(0xFFE6F4CE))
             }
         }
         Text(
@@ -264,7 +301,7 @@ private fun ReminderHoursCard(
             color = Muted,
         )
 
-        if (selectedHours.isNotEmpty() && !notificationsEnabled) {
+        if (sortedTimes.isNotEmpty() && !notificationsEnabled) {
             Spacer(Modifier.height(12.dp))
             Column(
                 Modifier
@@ -299,42 +336,68 @@ private fun ReminderHoursCard(
             }
         }
 
-        Spacer(Modifier.height(12.dp))
-        if (selectedHours.isEmpty()) {
+        Spacer(Modifier.height(14.dp))
+        if (sortedTimes.isEmpty()) {
             Text(
                 strings.settingsRemindersOffHint,
-                Modifier.padding(bottom = 12.dp),
+                Modifier.padding(bottom = 14.dp),
                 style = MaterialTheme.typography.bodyMedium,
                 color = Muted,
             )
         } else {
-            OutlinedButton(
-                onClick = onClearAll,
-                modifier = Modifier.padding(bottom = 12.dp).heightIn(min = 48.dp),
-                shape = RoundedCornerShape(14.dp),
-                border = BorderStroke(1.dp, Line),
-                colors = ButtonDefaults.outlinedButtonColors(
-                    containerColor = Paper,
-                    contentColor = Ink,
-                ),
+            Column(
+                modifier = Modifier.fillMaxWidth().padding(bottom = 14.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                Text(strings.settingsClearAllHours, fontWeight = FontWeight.SemiBold)
+                sortedTimes.forEach { time ->
+                    val formatted = formatReminderTime(time)
+                    Surface(
+                        shape = RoundedCornerShape(16.dp),
+                        color = Paper,
+                        border = BorderStroke(1.dp, Line),
+                        modifier = Modifier.fillMaxWidth().defaultMinSize(minHeight = 56.dp),
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(start = 16.dp, end = 6.dp, top = 4.dp, bottom = 4.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                        ) {
+                            Text(
+                                formatted,
+                                style = MaterialTheme.typography.titleMedium,
+                                color = Ink,
+                                fontWeight = FontWeight.SemiBold,
+                            )
+                            IconButton(
+                                onClick = { onRemoveTime(time) },
+                                modifier = Modifier.sizeIn(minWidth = 48.dp, minHeight = 48.dp),
+                            ) {
+                                Icon(
+                                    Icons.Default.Delete,
+                                    contentDescription = strings.settingsRemoveReminderTime(formatted),
+                                    tint = Muted,
+                                )
+                            }
+                        }
+                    }
+                }
             }
         }
 
-        FlowRow(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
+        Button(
+            onClick = { showTimePicker = true },
+            modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
+            shape = RoundedCornerShape(16.dp),
+            colors = ButtonDefaults.buttonColors(
+                containerColor = Pine,
+                contentColor = Color.White,
+            ),
         ) {
-            for (hour in REMINDER_HOUR_RANGE) {
-                SelectableChip(
-                    label = formatHour(hour),
-                    selected = hour in selectedHours,
-                    minWidth = 68.dp,
-                    onToggle = { onToggleHour(hour) },
-                )
-            }
+            Icon(Icons.Default.Add, contentDescription = null)
+            Spacer(Modifier.width(8.dp))
+            Text(strings.settingsAddReminderTime, fontWeight = FontWeight.SemiBold)
         }
     }
 }

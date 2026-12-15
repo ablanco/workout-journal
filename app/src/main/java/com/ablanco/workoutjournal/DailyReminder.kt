@@ -17,17 +17,18 @@ val REMINDER_TIME: LocalTime = LocalTime.of(8, 0)
 val EARLY_DELIVERY_GRACE: Duration = Duration.ofSeconds(60)
 val INEXACT_OVERDUE_WINDOW: Duration = Duration.ofHours(2)
 
-data class ReminderSlot(val date: LocalDate, val hour: Int) : Comparable<ReminderSlot> {
-    init {
-        require(hour in REMINDER_HOUR_RANGE) { "Reminder hour must be in 0..23: $hour" }
-    }
+data class ReminderSlot(val date: LocalDate, val time: ReminderTime) : Comparable<ReminderSlot> {
+    constructor(date: LocalDate, hour: Int, minute: Int = 0) : this(date, ReminderTime(hour, minute))
+
+    val hour: Int get() = time.hour
+    val minute: Int get() = time.minute
 
     override fun compareTo(other: ReminderSlot): Int =
-        compareValuesBy(this, other, { it.date }, { it.hour })
+        compareValuesBy(this, other, { it.date }, { it.time })
 }
 
 internal fun encodeReminderSlots(slots: Set<ReminderSlot>): String =
-    slots.sorted().joinToString(",") { "${it.date}T%02d".format(Locale.ROOT, it.hour) }
+    slots.sorted().joinToString(",") { "${it.date}T%02d:%02d".format(Locale.ROOT, it.hour, it.minute) }
 
 internal fun decodeReminderSlots(raw: String?): Set<ReminderSlot> {
     if (raw.isNullOrBlank()) return emptySet()
@@ -39,8 +40,8 @@ internal fun decodeReminderSlots(raw: String?): Set<ReminderSlot> {
         } catch (_: DateTimeParseException) {
             return@mapNotNull null
         }
-        val hour = parts[1].toIntOrNull()?.takeIf { it in REMINDER_HOUR_RANGE } ?: return@mapNotNull null
-        ReminderSlot(date, hour)
+        val time = parseReminderTimeToken(parts[1]) ?: return@mapNotNull null
+        ReminderSlot(date, time)
     }.toSet()
 }
 
@@ -52,7 +53,7 @@ internal fun decodeLegacyReminderSlots(rawSlots: String?, legacyDate: String?): 
     } catch (_: DateTimeParseException) {
         return emptySet()
     }
-    return setOf(ReminderSlot(parsed, REMINDER_TIME.hour))
+    return setOf(ReminderSlot(parsed, DEFAULT_REMINDER_TIME))
 }
 
 internal fun pruneReminderSlots(slots: Set<ReminderSlot>, anchorDate: LocalDate): Set<ReminderSlot> {
@@ -93,32 +94,30 @@ sealed interface ReminderDecision {
     ) : ReminderDecision
 }
 
-fun localReminderInstant(date: LocalDate, hour: Int, zone: ZoneId): Instant {
-    require(hour in REMINDER_HOUR_RANGE) { "Reminder hour must be in 0..23: $hour" }
-    return ZonedDateTime.of(date, LocalTime.of(hour, 0), zone).toInstant()
-}
+fun localReminderInstant(date: LocalDate, time: ReminderTime, zone: ZoneId): Instant =
+    ZonedDateTime.of(date, time.toLocalTime(), zone).toInstant()
 
 fun localReminderInstant(date: LocalDate, zone: ZoneId): Instant =
-    localReminderInstant(date, REMINDER_TIME.hour, zone)
+    localReminderInstant(date, DEFAULT_REMINDER_TIME, zone)
 
 fun nextReminderTrigger(
     now: Instant,
     zone: ZoneId,
-    reminderHours: Set<Int> = DEFAULT_REMINDER_HOURS,
+    reminderTimes: Set<ReminderTime> = DEFAULT_REMINDER_TIMES,
     notifiedSlots: Set<ReminderSlot> = emptySet(),
 ): Instant? {
-    val sortedHours = normalizeReminderHours(reminderHours)
-    if (sortedHours.isEmpty()) return null
+    val sortedTimes = normalizeReminderTimes(reminderTimes)
+    if (sortedTimes.isEmpty()) return null
     val baseDate = now.atZone(zone).toLocalDate()
     val maxDays = notifiedSlots.size.toLong() + 2L
     for (dayOffset in 0L..maxDays) {
         val date = baseDate.plusDays(dayOffset)
-        for (hour in sortedHours) {
-            val slot = ReminderSlot(date, hour)
+        for (time in sortedTimes) {
+            val slot = ReminderSlot(date, time)
             if (slot in notifiedSlots) continue
-            val trigger = localReminderInstant(date, hour, zone)
+            val trigger = localReminderInstant(date, time, zone)
             val notifiedAtSameInstant = notifiedSlots.any {
-                it.date == date && localReminderInstant(it.date, it.hour, zone) == trigger
+                it.date == date && localReminderInstant(it.date, it.time, zone) == trigger
             }
             if (notifiedAtSameInstant) continue
             if (trigger.isAfter(now)) return trigger
@@ -172,14 +171,14 @@ private data class TriggerSlot(val slot: ReminderSlot, val trigger: Instant)
 
 private fun candidateTriggerSlots(
     dates: List<LocalDate>,
-    reminderHours: Set<Int>,
+    reminderTimes: Set<ReminderTime>,
     zone: ZoneId,
 ): List<TriggerSlot> {
-    val sortedHours = normalizeReminderHours(reminderHours)
-    if (sortedHours.isEmpty()) return emptyList()
+    val sortedTimes = normalizeReminderTimes(reminderTimes)
+    if (sortedTimes.isEmpty()) return emptyList()
     return dates.flatMap { date ->
-        sortedHours.map { hour ->
-            TriggerSlot(ReminderSlot(date, hour), localReminderInstant(date, hour, zone))
+        sortedTimes.map { time ->
+            TriggerSlot(ReminderSlot(date, time), localReminderInstant(date, time, zone))
         }
     }
 }
@@ -187,29 +186,51 @@ private fun candidateTriggerSlots(
 private fun activeSlotAt(
     now: Instant,
     zone: ZoneId,
-    reminderHours: Set<Int>,
+    reminderTimes: Set<ReminderTime>,
+    notifiedSlots: Set<ReminderSlot>,
 ): TriggerSlot? {
     val today = now.atZone(zone).toLocalDate()
     val graceCutoff = now.plus(EARLY_DELIVERY_GRACE)
     val overdueFloor = now.minus(INEXACT_OVERDUE_WINDOW)
-    return candidateTriggerSlots(
+    val inWindow = candidateTriggerSlots(
         dates = listOf(today.minusDays(1), today, today.plusDays(1)),
-        reminderHours = reminderHours,
+        reminderTimes = reminderTimes,
         zone = zone,
-    )
-        .filter { it.trigger.isAfter(overdueFloor) && !it.trigger.isAfter(graceCutoff) }
-        .maxWithOrNull(compareBy<TriggerSlot>({ it.trigger }, { it.slot }))
+    ).filter { it.trigger.isAfter(overdueFloor) && !it.trigger.isAfter(graceCutoff) }
+
+    val slotOrder = compareBy<TriggerSlot>({ it.trigger }, { it.slot })
+    val unnotified = inWindow.filter { candidate ->
+        candidate.slot !in notifiedSlots &&
+            notifiedSlots.none {
+                it.date == candidate.slot.date &&
+                    localReminderInstant(it.date, it.time, zone) == candidate.trigger
+            }
+    }
+    // Prefer an already-due unnotified slot over a future early-grace slot (e.g. 08:00 vs 08:01 at 08:00:00).
+    unnotified
+        .filter { !it.trigger.isAfter(now) }
+        .maxWithOrNull(slotOrder)
+        ?.let { return it }
+
+    // If no due unnotified slot exists, accept the earliest unnotified slot within early grace.
+    unnotified
+        .filter { it.trigger.isAfter(now) }
+        .minWithOrNull(slotOrder)
+        ?.let { return it }
+
+    // Otherwise fall back to the latest already-notified slot in window so caller reports AlreadyNotified.
+    return inWindow.maxWithOrNull(slotOrder)
 }
 
 private fun latestDueSlotAtOrBefore(
     now: Instant,
     zone: ZoneId,
-    reminderHours: Set<Int>,
+    reminderTimes: Set<ReminderTime>,
 ): TriggerSlot? {
     val today = now.atZone(zone).toLocalDate()
     return candidateTriggerSlots(
         dates = listOf(today.minusDays(1), today),
-        reminderHours = reminderHours,
+        reminderTimes = reminderTimes,
         zone = zone,
     )
         .filter { !it.trigger.isAfter(now) }
@@ -219,24 +240,27 @@ private fun latestDueSlotAtOrBefore(
 private fun checkPreDeliverySkip(
     now: Instant,
     zone: ZoneId,
-    reminderHours: Set<Int>,
+    reminderTimes: Set<ReminderTime>,
     notifiedSlots: Set<ReminderSlot>,
 ): Pair<TriggerSlot?, ReminderDecision.Skip?> {
-    if (reminderHours.isEmpty()) {
+    if (reminderTimes.isEmpty()) {
         return null to ReminderDecision.Skip(SkipReason.OptedOut, nextTrigger = null)
     }
-    val active = activeSlotAt(now, zone, reminderHours)
+    val active = activeSlotAt(now, zone, reminderTimes, notifiedSlots)
     if (active == null) {
         return null to ReminderDecision.Skip(
             reason = SkipReason.BeforeScheduledTime,
-            nextTrigger = nextReminderTrigger(now, zone, reminderHours, notifiedSlots),
+            nextTrigger = nextReminderTrigger(now, zone, reminderTimes, notifiedSlots),
         )
     }
-    if (active.slot in notifiedSlots) {
+    val alreadyNotified = active.slot in notifiedSlots || notifiedSlots.any {
+        it.date == active.slot.date && localReminderInstant(it.date, it.time, zone) == active.trigger
+    }
+    if (alreadyNotified) {
         val after = maxOf(now, active.trigger)
         return active to ReminderDecision.Skip(
             reason = SkipReason.AlreadyNotified,
-            nextTrigger = nextReminderTrigger(after, zone, reminderHours, notifiedSlots),
+            nextTrigger = nextReminderTrigger(after, zone, reminderTimes, notifiedSlots),
         )
     }
     return active to null
@@ -247,16 +271,16 @@ fun evaluateReminder(
     now: Instant,
     zone: ZoneId,
     notifiedSlots: Set<ReminderSlot> = emptySet(),
-    reminderHours: Set<Int> = DEFAULT_REMINDER_HOURS,
+    reminderTimes: Set<ReminderTime> = DEFAULT_REMINDER_TIMES,
     trainingDays: Set<DayOfWeek> = DEFAULT_TRAINING_DAYS,
     language: AppLanguage = AppLanguage.En,
 ): ReminderDecision {
-    val (active, preSkip) = checkPreDeliverySkip(now, zone, reminderHours, notifiedSlots)
+    val (active, preSkip) = checkPreDeliverySkip(now, zone, reminderTimes, notifiedSlots)
     if (preSkip != null) return preSkip
     val due = checkNotNull(active)
     val after = maxOf(now, due.trigger)
     val nextTrigger = checkNotNull(
-        nextReminderTrigger(after, zone, reminderHours, notifiedSlots + due.slot),
+        nextReminderTrigger(after, zone, reminderTimes, notifiedSlots + due.slot),
     )
     val today = now.atZone(zone).toLocalDate()
     val evaluationDate = if (due.slot.date.isAfter(today)) due.slot.date else today
@@ -314,14 +338,14 @@ class DailyReminderCoordinator(
 
     suspend fun sync(forceReschedule: Boolean = false): Instant? = mutex.withLock {
         val settings = loadSettings()
-        if (!canNotify() || settings.reminderHours.isEmpty()) {
+        if (!canNotify() || settings.reminderTimes.isEmpty()) {
             cancelAndClear()
             return@withLock null
         }
         val currentNow = now()
         val currentZone = zone()
         val notifiedSlots = store.notifiedSlots()
-        val latestDue = latestDueSlotAtOrBefore(currentNow, currentZone, settings.reminderHours)
+        val latestDue = latestDueSlotAtOrBefore(currentNow, currentZone, settings.reminderTimes)
         if (
             !forceReschedule &&
             latestDue != null &&
@@ -334,7 +358,7 @@ class DailyReminderCoordinator(
         val trigger = nextReminderTrigger(
             now = currentNow,
             zone = currentZone,
-            reminderHours = settings.reminderHours,
+            reminderTimes = settings.reminderTimes,
             notifiedSlots = notifiedSlots,
         )
         if (trigger == null) {
@@ -347,7 +371,7 @@ class DailyReminderCoordinator(
 
     suspend fun handleTrigger(): ReminderDecision? = mutex.withLock {
         val settings = loadSettings()
-        if (!canNotify() || settings.reminderHours.isEmpty()) {
+        if (!canNotify() || settings.reminderTimes.isEmpty()) {
             cancelAndClear()
             return@withLock null
         }
@@ -358,7 +382,7 @@ class DailyReminderCoordinator(
         val (active, preSkip) = checkPreDeliverySkip(
             now = currentNow,
             zone = currentZone,
-            reminderHours = settings.reminderHours,
+            reminderTimes = settings.reminderTimes,
             notifiedSlots = notifiedSlots,
         )
         if (preSkip != null) {
@@ -370,7 +394,7 @@ class DailyReminderCoordinator(
         val fallbackNext = nextReminderTrigger(
             now = maxOf(currentNow, due.trigger),
             zone = currentZone,
-            reminderHours = settings.reminderHours,
+            reminderTimes = settings.reminderTimes,
             notifiedSlots = notifiedSlots + due.slot,
         )
         var chainHandled = false
@@ -381,7 +405,7 @@ class DailyReminderCoordinator(
                 now = currentNow,
                 zone = currentZone,
                 notifiedSlots = notifiedSlots,
-                reminderHours = settings.reminderHours,
+                reminderTimes = settings.reminderTimes,
                 trainingDays = settings.trainingDays,
                 language = settings.language,
             )

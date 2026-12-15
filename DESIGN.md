@@ -25,12 +25,12 @@ Workout Journal is a native Android app for following a weekly exercise plan at 
 
 ## Reminders
 
-- By default, send one daily Android notification at 08:00 local time if the current week's plan has pending routines. In Settings, the user can pick 0 or more whole hours (`00:00`–`23:00`) in local time; clearing all hours opts out and cancels scheduled alarms.
-- Each configured reminder hour checks the current week's plan at delivery time, lists every routine that is still pending in the selected language, suppresses delivery when the week's plan is complete, and delivers at most once per configured hour per local day.
+- By default, send one daily Android notification at 08:00 local time if the current week's plan has pending routines. In Settings, the user can add any number of reminder times (hour and minute in local time) using the native Android time picker and remove individual entries; removing all entries opts out and cancels scheduled alarms.
+- Each configured reminder time checks the current week's plan at delivery time, lists every routine that is still pending in the selected language, suppresses delivery when the week's plan is complete, and delivers at most once per configured reminder time per local day.
 
 ## Settings and localization
 
-- A top-level Settings screen lets the user configure app language (English or Spanish), weekly training days (1 to 7 days), and reminder hours (0 to 24 whole hours) without interrupting an active workout session.
+- A top-level Settings screen lets the user configure app language (English or Spanish), weekly training days (1 to 7 days), and reminder times (hour and minute entries added via the native time picker, with individual removal down to 0) without interrupting an active workout session.
 - Language changes apply immediately across all screens, routine/exercise names, offline exercise guides, date/weekday formats, and background reminder notifications while preserving existing saved workout history and weekly completion credit.
 - Settings persist locally across app restarts and device reboots with defaults of English, Monday/Wednesday/Friday, and `08:00`.
 

@@ -79,7 +79,7 @@ sealed interface AppStrings {
     val settingsRemindersTitle: String
     val settingsRemindersSubtitle: String
     val settingsRemindersOff: String
-    val settingsClearAllHours: String
+    val settingsAddReminderTime: String
     val settingsRemindersOffHint: String
     val settingsPermissionDeniedTitle: String
     val settingsPermissionDeniedBody: String
@@ -110,6 +110,7 @@ sealed interface AppStrings {
     fun reminderTitle(pendingCount: Int): String
     fun settingsCycleSummary(daysPerWeek: Int, totalWeeks: Int): String
     fun settingsRemindersCount(count: Int): String
+    fun settingsRemoveReminderTime(time: String): String
 }
 
 private object EnglishStrings : AppStrings {
@@ -173,7 +174,7 @@ private object EnglishStrings : AppStrings {
     override val videoErrorTitle = "Couldn’t open video"
     override val videoErrorBody = "No YouTube app or browser is available on this device. You can still follow the offline guide above."
     override val reminderChannelName = "Workout reminders"
-    override val reminderChannelDescription = "Reminders at your chosen hours when routines are still pending for this week’s plan."
+    override val reminderChannelDescription = "Reminders at your chosen times when routines are still pending for this week’s plan."
     override val reminderTodayMarker = "Today"
     override val settingsTitle = "Settings"
     override val settingsLanguageTitle = "Language"
@@ -181,13 +182,13 @@ private object EnglishStrings : AppStrings {
     override val settingsTrainingDaysTitle = "Training days"
     override val settingsTrainingDaysHint = "Choose 1 to 7 days. Consecutive training days rotate full body, upper body, and lower body & core."
     override val settingsMinOneDayHint = "Keep at least one training day selected."
-    override val settingsRemindersTitle = "Reminder hours"
-    override val settingsRemindersSubtitle = "Choose whole hours in local time to be reminded when routines are still pending this week."
+    override val settingsRemindersTitle = "Reminder times"
+    override val settingsRemindersSubtitle = "Choose local times to be reminded when routines are still pending this week."
     override val settingsRemindersOff = "Off"
-    override val settingsClearAllHours = "Clear all"
-    override val settingsRemindersOffHint = "Reminders are off. Select any hour to re-enable them."
+    override val settingsAddReminderTime = "Add reminder time"
+    override val settingsRemindersOffHint = "Reminders are off. Add a time to re-enable them."
     override val settingsPermissionDeniedTitle = "Notifications are off"
-    override val settingsPermissionDeniedBody = "Your reminder hours are saved, but Android notifications are blocked for this app."
+    override val settingsPermissionDeniedBody = "Your reminder times are saved, but Android notifications are blocked for this app."
     override val settingsEnableNotifications = "Enable notifications"
 
     override fun weekOfCycle(weekNumber: Int, totalWeeks: Int) = "Week $weekNumber of $totalWeeks"
@@ -232,7 +233,8 @@ private object EnglishStrings : AppStrings {
         val cycleText = if (totalWeeks == 1) "1-week cycle" else "$totalWeeks-week cycle"
         return "$daysText  ·  $cycleText"
     }
-    override fun settingsRemindersCount(count: Int) = if (count == 1) "1 hour" else "$count hours"
+    override fun settingsRemindersCount(count: Int) = if (count == 1) "1 reminder" else "$count reminders"
+    override fun settingsRemoveReminderTime(time: String) = "Remove $time reminder"
 }
 
 private object SpanishStrings : AppStrings {
@@ -305,10 +307,10 @@ private object SpanishStrings : AppStrings {
     override val settingsTrainingDaysHint = "Elige de 1 a 7 días. Los entrenamientos alternan cuerpo completo, tren superior y tren inferior y core."
     override val settingsMinOneDayHint = "Mantén al menos un día de entrenamiento seleccionado."
     override val settingsRemindersTitle = "Horas de recordatorio"
-    override val settingsRemindersSubtitle = "Elige horas en punto en tu hora local para recibir recordatorios cuando queden rutinas pendientes esta semana."
+    override val settingsRemindersSubtitle = "Elige las horas en tu hora local para recibir recordatorios cuando queden rutinas pendientes esta semana."
     override val settingsRemindersOff = "Desactivados"
-    override val settingsClearAllHours = "Borrar todas"
-    override val settingsRemindersOffHint = "Los recordatorios están desactivados. Selecciona cualquier hora para volver a activarlos."
+    override val settingsAddReminderTime = "Añadir hora de recordatorio"
+    override val settingsRemindersOffHint = "Los recordatorios están desactivados. Añade una hora para volver a activarlos."
     override val settingsPermissionDeniedTitle = "Notificaciones desactivadas"
     override val settingsPermissionDeniedBody = "Tus horas de recordatorio están guardadas, pero las notificaciones de Android están bloqueadas para esta aplicación."
     override val settingsEnableNotifications = "Activar notificaciones"
@@ -356,7 +358,8 @@ private object SpanishStrings : AppStrings {
         val cycleText = if (totalWeeks == 1) "ciclo de 1 semana" else "ciclo de $totalWeeks semanas"
         return "$daysText  ·  $cycleText"
     }
-    override fun settingsRemindersCount(count: Int) = if (count == 1) "1 hora" else "$count horas"
+    override fun settingsRemindersCount(count: Int) = if (count == 1) "1 recordatorio" else "$count recordatorios"
+    override fun settingsRemoveReminderTime(time: String) = "Eliminar recordatorio de las $time"
 }
 
 fun appStrings(language: AppLanguage): AppStrings = when (language) {
@@ -437,7 +440,8 @@ fun localizedExerciseGuide(guide: ExerciseGuide, language: AppLanguage): Exercis
     }
 }
 
-fun formatHour(hour: Int): String = "%02d:00".format(Locale.ROOT, hour)
+fun formatReminderTime(time: ReminderTime): String =
+    "%02d:%02d".format(Locale.ROOT, time.hour, time.minute)
 
 fun formatSecondsPerRep(avg: Double, language: AppLanguage = AppLanguage.En): String =
     "%.2f s/rep".format(language.locale, avg)

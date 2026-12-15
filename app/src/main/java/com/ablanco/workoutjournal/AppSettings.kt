@@ -29,22 +29,36 @@ val DEFAULT_TRAINING_DAYS: Set<DayOfWeek> = setOf(
 )
 
 val REMINDER_HOUR_RANGE: IntRange = 0..23
+val REMINDER_MINUTE_RANGE: IntRange = 0..59
 
-val DEFAULT_REMINDER_HOURS: Set<Int> = setOf(8)
+data class ReminderTime(val hour: Int, val minute: Int = 0) : Comparable<ReminderTime> {
+    init {
+        require(hour in REMINDER_HOUR_RANGE) { "Reminder hour must be in 0..23: $hour" }
+        require(minute in REMINDER_MINUTE_RANGE) { "Reminder minute must be in 0..59: $minute" }
+    }
+
+    fun toLocalTime(): java.time.LocalTime = java.time.LocalTime.of(hour, minute)
+
+    override fun compareTo(other: ReminderTime): Int =
+        compareValuesBy(this, other, { it.hour }, { it.minute })
+}
+
+val DEFAULT_REMINDER_TIME: ReminderTime = ReminderTime(8, 0)
+
+val DEFAULT_REMINDER_TIMES: Set<ReminderTime> = setOf(DEFAULT_REMINDER_TIME)
 
 val DEFAULT_PLAN_EPOCH_MONDAY: LocalDate = LocalDate.of(2026, 12, 7)
 
-internal fun normalizeReminderHours(hours: Iterable<Int>): List<Int> =
-    hours.filter { it in REMINDER_HOUR_RANGE }.distinct().sorted()
+internal fun normalizeReminderTimes(times: Iterable<ReminderTime>): List<ReminderTime> =
+    times.distinct().sorted()
 
 data class AppSettings(
     val language: AppLanguage = AppLanguage.En,
     val trainingDays: Set<DayOfWeek> = DEFAULT_TRAINING_DAYS,
-    val reminderHours: Set<Int> = DEFAULT_REMINDER_HOURS,
+    val reminderTimes: Set<ReminderTime> = DEFAULT_REMINDER_TIMES,
 ) {
     init {
         require(trainingDays.isNotEmpty()) { "At least one training day must be selected." }
-        require(reminderHours.all { it in REMINDER_HOUR_RANGE }) { "Reminder hours must be in 0..23." }
     }
 }
 
@@ -78,22 +92,41 @@ internal fun decodeTrainingDays(raw: String?): Set<DayOfWeek> {
     return parsed.ifEmpty { DEFAULT_TRAINING_DAYS }
 }
 
-internal fun encodeReminderHours(hours: Set<Int>): String =
-    normalizeReminderHours(hours).joinToString(",")
+internal fun encodeReminderTimes(times: Set<ReminderTime>): String =
+    normalizeReminderTimes(times).joinToString(",") { "%02d:%02d".format(Locale.ROOT, it.hour, it.minute) }
 
-internal fun decodeReminderHours(raw: String?): Set<Int> {
-    if (raw == null) return DEFAULT_REMINDER_HOURS
+internal fun parseReminderTimeToken(token: String): ReminderTime? {
+    val trimmed = token.trim()
+    if (trimmed.isEmpty()) return null
+    val parts = trimmed.split(":")
+    return when (parts.size) {
+        1 -> {
+            val hour = parts[0].toIntOrNull()?.takeIf { it in REMINDER_HOUR_RANGE } ?: return null
+            ReminderTime(hour, 0)
+        }
+        2 -> {
+            val hour = parts[0].toIntOrNull()?.takeIf { it in REMINDER_HOUR_RANGE } ?: return null
+            val minute = parts[1].toIntOrNull()?.takeIf { it in REMINDER_MINUTE_RANGE } ?: return null
+            ReminderTime(hour, minute)
+        }
+        else -> null
+    }
+}
+
+internal fun decodeReminderTimes(raw: String?): Set<ReminderTime> {
+    if (raw == null) return DEFAULT_REMINDER_TIMES
     if (raw.isBlank()) return emptySet()
-    val parsed = normalizeReminderHours(
-        raw.split(",").mapNotNull { token -> token.trim().toIntOrNull() },
+    val parsed = normalizeReminderTimes(
+        raw.split(",").mapNotNull(::parseReminderTimeToken),
     ).toSet()
-    return parsed.ifEmpty { DEFAULT_REMINDER_HOURS }
+    return parsed.ifEmpty { DEFAULT_REMINDER_TIMES }
 }
 
 private const val SETTINGS_PREFS_NAME = "app_settings"
 private const val KEY_LANGUAGE = "language"
 private const val KEY_TRAINING_DAYS = "training_days"
 private const val KEY_REMINDER_HOURS = "reminder_hours"
+private const val KEY_REMINDER_TIMES = "reminder_times"
 
 internal class SharedPrefsSettingsStore(context: Context) : SettingsStore {
     private val prefs =
@@ -102,16 +135,16 @@ internal class SharedPrefsSettingsStore(context: Context) : SettingsStore {
     override fun load(): AppSettings {
         val language = AppLanguage.fromCode(prefs.getString(KEY_LANGUAGE, null))
         val trainingDays = decodeTrainingDays(prefs.getString(KEY_TRAINING_DAYS, null))
-        val reminderHoursRaw = if (prefs.contains(KEY_REMINDER_HOURS)) {
-            prefs.getString(KEY_REMINDER_HOURS, "")
-        } else {
-            null
+        val reminderTimesRaw = when {
+            prefs.contains(KEY_REMINDER_TIMES) -> prefs.getString(KEY_REMINDER_TIMES, "")
+            prefs.contains(KEY_REMINDER_HOURS) -> prefs.getString(KEY_REMINDER_HOURS, "")
+            else -> null
         }
-        val reminderHours = decodeReminderHours(reminderHoursRaw)
+        val reminderTimes = decodeReminderTimes(reminderTimesRaw)
         return AppSettings(
             language = language,
             trainingDays = trainingDays,
-            reminderHours = reminderHours,
+            reminderTimes = reminderTimes,
         )
     }
 
@@ -119,7 +152,8 @@ internal class SharedPrefsSettingsStore(context: Context) : SettingsStore {
         prefs.edit {
             putString(KEY_LANGUAGE, settings.language.code)
             putString(KEY_TRAINING_DAYS, encodeTrainingDays(settings.trainingDays))
-            putString(KEY_REMINDER_HOURS, encodeReminderHours(settings.reminderHours))
+            putString(KEY_REMINDER_TIMES, encodeReminderTimes(settings.reminderTimes))
+            remove(KEY_REMINDER_HOURS)
         }
     }
 }

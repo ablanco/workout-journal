@@ -65,7 +65,7 @@ class MainActivity : ComponentActivity() {
         notificationsEnabled = DailyReminders.canPostNotifications(this)
         if (
             savedInstanceState == null &&
-            journal.settings.reminderHours.isNotEmpty() &&
+            journal.settings.reminderTimes.isNotEmpty() &&
             !DailyReminders.hasRequestedPermission(this) &&
             checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
         ) {

@@ -114,20 +114,17 @@ class JournalViewModel internal constructor(
         setTrainingDays(updated)
     }
 
-    fun setReminderHours(hours: Set<Int>) {
-        val valid = normalizeReminderHours(hours).toSet()
-        updateSettings { it.copy(reminderHours = valid) }
+    fun setReminderTimes(times: Set<ReminderTime>) {
+        val valid = normalizeReminderTimes(times).toSet()
+        updateSettings { it.copy(reminderTimes = valid) }
     }
 
-    fun toggleReminderHour(hour: Int) {
-        if (hour !in REMINDER_HOUR_RANGE) return
-        val current = settings.reminderHours
-        val updated = if (hour in current) current - hour else current + hour
-        setReminderHours(updated)
+    fun addReminderTime(time: ReminderTime) {
+        setReminderTimes(settings.reminderTimes + time)
     }
 
-    fun clearReminderHours() {
-        setReminderHours(emptySet())
+    fun removeReminderTime(time: ReminderTime) {
+        setReminderTimes(settings.reminderTimes - time)
     }
 
     private fun updateGuide(next: ExerciseGuide?) {
@@ -254,7 +251,7 @@ class JournalViewModel internal constructor(
                         if (previous.language != updated.language) {
                             DailyReminders.ensureChannel(app, updated.language)
                         }
-                        if (previous.reminderHours != updated.reminderHours) {
+                        if (previous.reminderTimes != updated.reminderTimes) {
                             DailyReminders.syncAsync(app, forceReschedule = true)
                         }
                     },
