@@ -28,9 +28,14 @@ val DEFAULT_TRAINING_DAYS: Set<DayOfWeek> = setOf(
     DayOfWeek.FRIDAY,
 )
 
+val REMINDER_HOUR_RANGE: IntRange = 0..23
+
 val DEFAULT_REMINDER_HOURS: Set<Int> = setOf(8)
 
 val DEFAULT_PLAN_EPOCH_MONDAY: LocalDate = LocalDate.of(2026, 12, 7)
+
+internal fun normalizeReminderHours(hours: Iterable<Int>): List<Int> =
+    hours.filter { it in REMINDER_HOUR_RANGE }.distinct().sorted()
 
 data class AppSettings(
     val language: AppLanguage = AppLanguage.En,
@@ -39,7 +44,7 @@ data class AppSettings(
 ) {
     init {
         require(trainingDays.isNotEmpty()) { "At least one training day must be selected." }
-        require(reminderHours.all { it in 0..23 }) { "Reminder hours must be in 0..23." }
+        require(reminderHours.all { it in REMINDER_HOUR_RANGE }) { "Reminder hours must be in 0..23." }
     }
 }
 
@@ -74,17 +79,14 @@ internal fun decodeTrainingDays(raw: String?): Set<DayOfWeek> {
 }
 
 internal fun encodeReminderHours(hours: Set<Int>): String =
-    hours.filter { it in 0..23 }.sorted().joinToString(",")
+    normalizeReminderHours(hours).joinToString(",")
 
 internal fun decodeReminderHours(raw: String?): Set<Int> {
     if (raw == null) return DEFAULT_REMINDER_HOURS
     if (raw.isBlank()) return emptySet()
-    val parsed = raw
-        .split(",")
-        .mapNotNull { token ->
-            token.trim().toIntOrNull()?.takeIf { it in 0..23 }
-        }
-        .toSet()
+    val parsed = normalizeReminderHours(
+        raw.split(",").mapNotNull { token -> token.trim().toIntOrNull() },
+    ).toSet()
     return parsed.ifEmpty { DEFAULT_REMINDER_HOURS }
 }
 

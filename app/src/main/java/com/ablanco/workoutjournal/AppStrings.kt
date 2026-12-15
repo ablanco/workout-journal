@@ -7,395 +7,364 @@ import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 
-data class AppStrings(
-    val language: AppLanguage,
-    val appName: String,
-    val navWeeklyPlan: String,
-    val navHistory: String,
-    val navSettings: String,
-    val backWorkout: String,
-    val errorSaveTitle: String,
-    val errorOpenTitle: String,
-    val errorStorageBody: String,
-    val close: String,
-    val retry: String,
-    val thisWeekSection: String,
-    val todayBadge: String,
-    val statusRest: String,
-    val statusPending: String,
-    val statusInProgress: String,
-    val statusComplete: String,
-    val statusPartial: String,
-    val restDay: String,
-    val restAndRecovery: String,
-    val nextWorkout: String,
-    val hideRoutineDetails: String,
-    val showRoutineDetails: String,
-    val expanded: String,
-    val collapsed: String,
-    val resumeWorkout: String,
-    val continueWorkout: String,
-    val repeatWorkout: String,
-    val startWorkout: String,
-    val finishInProgressFirst: String,
-    val openExerciseGuide: String,
-    val workoutSummary: String,
-    val exerciseGuide: String,
-    val saveWorkout: String,
-    val savePartialWorkout: String,
-    val startSet: String,
-    val finishSet: String,
-    val endWorkoutEarly: String,
-    val loggedSets: String,
-    val savePartialDialogTitle: String,
-    val keepGoing: String,
-    val totalTime: String,
-    val actualRepetitions: String,
-    val decreaseRepetitions: String,
-    val repetitions: String,
-    val increaseRepetitions: String,
-    val confirmSkippedSet: String,
-    val confirmReps: String,
-    val skipSetZeroReps: String,
-    val noSavedWorkoutsTitle: String,
-    val noSavedWorkoutsBody: String,
-    val noSetsRecorded: String,
-    val startingPosition: String,
-    val movement: String,
-    val formCues: String,
-    val techniqueVideo: String,
-    val watchOnYoutube: String,
-    val videoErrorTitle: String,
-    val videoErrorBody: String,
-    val reminderChannelName: String,
-    val reminderChannelDescription: String,
-    val reminderTodayMarker: String,
-    val settingsTitle: String,
-    val settingsLanguageTitle: String,
-    val settingsLanguageSubtitle: String,
-    val settingsTrainingDaysTitle: String,
-    val settingsTrainingDaysHint: String,
-    val settingsMinOneDayHint: String,
-    val settingsRemindersTitle: String,
-    val settingsRemindersSubtitle: String,
-    val settingsRemindersOff: String,
-    val settingsClearAllHours: String,
-    val settingsRemindersOffHint: String,
-    val settingsPermissionDeniedTitle: String,
-    val settingsPermissionDeniedBody: String,
-    val settingsEnableNotifications: String,
-) {
-    fun weekOfCycle(weekNumber: Int, totalWeeks: Int): String = when (language) {
-        AppLanguage.En -> "Week $weekNumber of $totalWeeks"
-        AppLanguage.Es -> "Semana $weekNumber de $totalWeeks"
-    }
+sealed interface AppStrings {
+    val language: AppLanguage
+    val appName: String
+    val navWeeklyPlan: String
+    val navHistory: String
+    val navSettings: String
+    val backWorkout: String
+    val errorSaveTitle: String
+    val errorOpenTitle: String
+    val errorStorageBody: String
+    val close: String
+    val retry: String
+    val thisWeekSection: String
+    val todayBadge: String
+    val statusRest: String
+    val statusPending: String
+    val statusInProgress: String
+    val statusComplete: String
+    val statusPartial: String
+    val restDay: String
+    val restAndRecovery: String
+    val nextWorkout: String
+    val hideRoutineDetails: String
+    val showRoutineDetails: String
+    val expanded: String
+    val collapsed: String
+    val resumeWorkout: String
+    val continueWorkout: String
+    val repeatWorkout: String
+    val startWorkout: String
+    val finishInProgressFirst: String
+    val openExerciseGuide: String
+    val workoutSummary: String
+    val exerciseGuide: String
+    val saveWorkout: String
+    val savePartialWorkout: String
+    val startSet: String
+    val finishSet: String
+    val endWorkoutEarly: String
+    val loggedSets: String
+    val savePartialDialogTitle: String
+    val keepGoing: String
+    val totalTime: String
+    val actualRepetitions: String
+    val decreaseRepetitions: String
+    val repetitions: String
+    val increaseRepetitions: String
+    val confirmSkippedSet: String
+    val confirmReps: String
+    val skipSetZeroReps: String
+    val noSavedWorkoutsTitle: String
+    val noSavedWorkoutsBody: String
+    val noSetsRecorded: String
+    val startingPosition: String
+    val movement: String
+    val formCues: String
+    val techniqueVideo: String
+    val watchOnYoutube: String
+    val videoErrorTitle: String
+    val videoErrorBody: String
+    val reminderChannelName: String
+    val reminderChannelDescription: String
+    val reminderTodayMarker: String
+    val settingsTitle: String
+    val settingsLanguageTitle: String
+    val settingsLanguageSubtitle: String
+    val settingsTrainingDaysTitle: String
+    val settingsTrainingDaysHint: String
+    val settingsMinOneDayHint: String
+    val settingsRemindersTitle: String
+    val settingsRemindersSubtitle: String
+    val settingsRemindersOff: String
+    val settingsClearAllHours: String
+    val settingsRemindersOffHint: String
+    val settingsPermissionDeniedTitle: String
+    val settingsPermissionDeniedBody: String
+    val settingsEnableNotifications: String
 
-    fun weeklyProgressLabel(completed: Int, total: Int): String = when (language) {
-        AppLanguage.En -> when {
-            total == 1 && completed == 1 -> "1 routine complete"
-            total == 1 -> "$completed of 1 routine complete"
-            total > 0 && completed == total -> "All $total routines complete"
-            else -> "$completed of $total routines complete"
-        }
-        AppLanguage.Es -> when {
-            total == 1 && completed == 1 -> "1 rutina completada"
-            total == 1 -> "$completed de 1 rutina completada"
-            total > 0 && completed == total -> "Las $total rutinas completadas"
-            else -> "$completed de $total rutinas completadas"
-        }
-    }
-
-    fun todaySection(day: String): String = when (language) {
-        AppLanguage.En -> "Today · $day"
-        AppLanguage.Es -> "Hoy · $day"
-    }
-
-    fun noWorkoutScheduled(day: String): String = when (language) {
-        AppLanguage.En -> "No workout scheduled for $day."
-        AppLanguage.Es -> "No hay entrenamiento programado para el ${day.lowercase(language.locale)}."
-    }
-
-    fun routineStats(exercises: Int, sets: Int): String = when (language) {
-        AppLanguage.En -> "$exercises exercises  ·  $sets sets"
-        AppLanguage.Es -> "$exercises ejercicios  ·  $sets series"
-    }
-
-    fun scheduledRoutineStats(exercises: Int, sets: Int, day: String): String = when (language) {
-        AppLanguage.En -> "$exercises exercises  ·  $sets sets  ·  Scheduled for $day"
-        AppLanguage.Es -> "$exercises ejercicios  ·  $sets series  ·  Programada para el ${day.lowercase(language.locale)}"
-    }
-
-    fun setsPerformed(performed: Int, total: Int): String = when (language) {
-        AppLanguage.En -> "$performed of $total sets performed"
-        AppLanguage.Es -> "$performed de $total series completadas"
-    }
-
-    fun finishPreviousWeekHint(week: String): String = when (language) {
-        AppLanguage.En -> "Finish your workout from $week to start this week’s routines."
-        AppLanguage.Es -> "Termina tu entrenamiento de $week para empezar las rutinas de esta semana."
-    }
-
-    fun resumeRoutine(name: String): String = when (language) {
-        AppLanguage.En -> "Resume $name"
-        AppLanguage.Es -> "Reanudar $name"
-    }
-
-    fun continueRoutine(name: String): String = when (language) {
-        AppLanguage.En -> "Continue $name"
-        AppLanguage.Es -> "Continuar $name"
-    }
-
-    fun repeatRoutine(name: String): String = when (language) {
-        AppLanguage.En -> "Repeat $name"
-        AppLanguage.Es -> "Repetir $name"
-    }
-
-    fun startRoutine(name: String): String = when (language) {
-        AppLanguage.En -> "Start $name"
-        AppLanguage.Es -> "Iniciar $name"
-    }
-
-    fun setsCount(sets: Int): String = when (language) {
-        AppLanguage.En -> if (sets == 1) "1 set" else "$sets sets"
-        AppLanguage.Es -> if (sets == 1) "1 serie" else "$sets series"
-    }
-
+    fun weekOfCycle(weekNumber: Int, totalWeeks: Int): String
+    fun weeklyProgressLabel(completed: Int, total: Int): String
+    fun todaySection(day: String): String
+    fun noWorkoutScheduled(day: String): String
+    fun routineStats(exercises: Int, sets: Int): String
+    fun scheduledRoutineStats(exercises: Int, sets: Int, day: String): String
+    fun setsPerformed(performed: Int, total: Int): String
+    fun finishPreviousWeekHint(week: String): String
+    fun resumeRoutine(name: String): String
+    fun continueRoutine(name: String): String
+    fun repeatRoutine(name: String): String
+    fun startRoutine(name: String): String
+    fun setsCount(sets: Int): String
     fun repsCount(reps: Long): String = "$reps reps"
-
-    fun summaryStats(performed: Int, total: Int, reps: Long): String = when (language) {
-        AppLanguage.En -> "$performed of $total sets performed  ·  $reps reps"
-        AppLanguage.Es -> "$performed de $total series completadas  ·  $reps reps"
-    }
-
-    fun setPrescription(number: Int, total: Int, target: Int): String = when (language) {
-        AppLanguage.En -> "Set $number of $total  ·  Target $target reps"
-        AppLanguage.Es -> "Serie $number de $total  ·  Objetivo $target reps"
-    }
-
-    fun savePartialDialogBody(performed: Int, total: Int): String = when (language) {
-        AppLanguage.En -> "You performed $performed of $total sets. This workout won’t count toward the weekly plan."
-        AppLanguage.Es -> "Has completado $performed de $total series. Este entrenamiento no contará para el plan semanal."
-    }
-
-    fun workoutElapsed(clock: String): String = when (language) {
-        AppLanguage.En -> "Workout  ·  $clock"
-        AppLanguage.Es -> "Entrenamiento  ·  $clock"
-    }
-
+    fun summaryStats(performed: Int, total: Int, reps: Long): String
+    fun setPrescription(number: Int, total: Int, target: Int): String
+    fun savePartialDialogBody(performed: Int, total: Int): String
+    fun workoutElapsed(clock: String): String
     fun planWeek(week: String): String = "Plan  ·  $week"
-
-    fun setSkipped(number: Int): String = when (language) {
-        AppLanguage.En -> "Set $number  ·  Skipped"
-        AppLanguage.Es -> "Serie $number  ·  Omitida"
-    }
-
-    fun setReps(number: Int, reps: Int): String = when (language) {
-        AppLanguage.En -> "Set $number  ·  $reps reps"
-        AppLanguage.Es -> "Serie $number  ·  $reps reps"
-    }
-
-    fun opensExternally(channel: String): String = when (language) {
-        AppLanguage.En -> "$channel  ·  Opens externally"
-        AppLanguage.Es -> "$channel  ·  Se abre externamente"
-    }
-
-    fun reminderTitle(pendingCount: Int): String = when (language) {
-        AppLanguage.En -> if (pendingCount == 1) {
-            "1 routine pending this week"
-        } else {
-            "$pendingCount routines pending this week"
-        }
-        AppLanguage.Es -> if (pendingCount == 1) {
-            "1 rutina pendiente esta semana"
-        } else {
-            "$pendingCount rutinas pendientes esta semana"
-        }
-    }
-
-    fun settingsCycleSummary(daysPerWeek: Int, totalWeeks: Int): String = when (language) {
-        AppLanguage.En -> {
-            val daysText = if (daysPerWeek == 1) "1 day/week" else "$daysPerWeek days/week"
-            val cycleText = if (totalWeeks == 1) "1-week cycle" else "$totalWeeks-week cycle"
-            "$daysText  ·  $cycleText"
-        }
-        AppLanguage.Es -> {
-            val daysText = if (daysPerWeek == 1) "1 día/semana" else "$daysPerWeek días/semana"
-            val cycleText = if (totalWeeks == 1) "ciclo de 1 semana" else "ciclo de $totalWeeks semanas"
-            "$daysText  ·  $cycleText"
-        }
-    }
-
-    fun settingsRemindersCount(count: Int): String = when (language) {
-        AppLanguage.En -> if (count == 1) "1 hour" else "$count hours"
-        AppLanguage.Es -> if (count == 1) "1 hora" else "$count horas"
-    }
+    fun setSkipped(number: Int): String
+    fun setReps(number: Int, reps: Int): String
+    fun opensExternally(channel: String): String
+    fun reminderTitle(pendingCount: Int): String
+    fun settingsCycleSummary(daysPerWeek: Int, totalWeeks: Int): String
+    fun settingsRemindersCount(count: Int): String
 }
 
-private val EnglishStrings = AppStrings(
-    language = AppLanguage.En,
-    appName = "Workout Journal",
-    navWeeklyPlan = "Weekly plan",
-    navHistory = "History",
-    navSettings = "Settings",
-    backWorkout = "Workout",
-    errorSaveTitle = "Couldn’t save changes",
-    errorOpenTitle = "Couldn’t open journal",
-    errorStorageBody = "Check your device storage and try again.",
-    close = "Close",
-    retry = "Retry",
-    thisWeekSection = "This week",
-    todayBadge = "Today",
-    statusRest = "Rest",
-    statusPending = "Pending",
-    statusInProgress = "In progress",
-    statusComplete = "Complete",
-    statusPartial = "Partial",
-    restDay = "Rest day",
-    restAndRecovery = "Rest & recovery",
-    nextWorkout = "Next workout",
-    hideRoutineDetails = "Hide routine details",
-    showRoutineDetails = "Show routine details",
-    expanded = "Expanded",
-    collapsed = "Collapsed",
-    resumeWorkout = "Resume workout",
-    continueWorkout = "Continue workout",
-    repeatWorkout = "Repeat workout",
-    startWorkout = "Start workout",
-    finishInProgressFirst = "Finish your in-progress workout first.",
-    openExerciseGuide = "Open exercise guide",
-    workoutSummary = "Workout summary",
-    exerciseGuide = "Exercise guide",
-    saveWorkout = "Save workout",
-    savePartialWorkout = "Save partial workout",
-    startSet = "Start set",
-    finishSet = "Finish set",
-    endWorkoutEarly = "End workout early",
-    loggedSets = "Logged sets",
-    savePartialDialogTitle = "Save a partial workout?",
-    keepGoing = "Keep going",
-    totalTime = "Total time",
-    actualRepetitions = "Actual repetitions",
-    decreaseRepetitions = "Decrease repetitions",
-    repetitions = "Repetitions",
-    increaseRepetitions = "Increase repetitions",
-    confirmSkippedSet = "Confirm skipped set",
-    confirmReps = "Confirm reps",
-    skipSetZeroReps = "Skip set (0 reps)",
-    noSavedWorkoutsTitle = "No saved workouts yet",
-    noSavedWorkoutsBody = "Save a workout to review your sets and times here.",
-    noSetsRecorded = "No sets recorded",
-    startingPosition = "Starting position",
-    movement = "Movement",
-    formCues = "Form cues",
-    techniqueVideo = "Technique video",
-    watchOnYoutube = "Watch on YouTube",
-    videoErrorTitle = "Couldn’t open video",
-    videoErrorBody = "No YouTube app or browser is available on this device. You can still follow the offline guide above.",
-    reminderChannelName = "Workout reminders",
-    reminderChannelDescription = "Reminders at your chosen hours when routines are still pending for this week’s plan.",
-    reminderTodayMarker = "Today",
-    settingsTitle = "Settings",
-    settingsLanguageTitle = "Language",
-    settingsLanguageSubtitle = "Applies immediately to screens, offline guides, and reminders.",
-    settingsTrainingDaysTitle = "Training days",
-    settingsTrainingDaysHint = "Choose 1 to 7 days. Consecutive training days rotate full body, upper body, and lower body & core.",
-    settingsMinOneDayHint = "Keep at least one training day selected.",
-    settingsRemindersTitle = "Reminder hours",
-    settingsRemindersSubtitle = "Choose whole hours in local time to be reminded when routines are still pending this week.",
-    settingsRemindersOff = "Off",
-    settingsClearAllHours = "Clear all",
-    settingsRemindersOffHint = "Reminders are off. Select any hour to re-enable them.",
-    settingsPermissionDeniedTitle = "Notifications are off",
-    settingsPermissionDeniedBody = "Your reminder hours are saved, but Android notifications are blocked for this app.",
-    settingsEnableNotifications = "Enable notifications",
-)
+private object EnglishStrings : AppStrings {
+    override val language = AppLanguage.En
+    override val appName = "Workout Journal"
+    override val navWeeklyPlan = "Weekly plan"
+    override val navHistory = "History"
+    override val navSettings = "Settings"
+    override val backWorkout = "Workout"
+    override val errorSaveTitle = "Couldn’t save changes"
+    override val errorOpenTitle = "Couldn’t open journal"
+    override val errorStorageBody = "Check your device storage and try again."
+    override val close = "Close"
+    override val retry = "Retry"
+    override val thisWeekSection = "This week"
+    override val todayBadge = "Today"
+    override val statusRest = "Rest"
+    override val statusPending = "Pending"
+    override val statusInProgress = "In progress"
+    override val statusComplete = "Complete"
+    override val statusPartial = "Partial"
+    override val restDay = "Rest day"
+    override val restAndRecovery = "Rest & recovery"
+    override val nextWorkout = "Next workout"
+    override val hideRoutineDetails = "Hide routine details"
+    override val showRoutineDetails = "Show routine details"
+    override val expanded = "Expanded"
+    override val collapsed = "Collapsed"
+    override val resumeWorkout = "Resume workout"
+    override val continueWorkout = "Continue workout"
+    override val repeatWorkout = "Repeat workout"
+    override val startWorkout = "Start workout"
+    override val finishInProgressFirst = "Finish your in-progress workout first."
+    override val openExerciseGuide = "Open exercise guide"
+    override val workoutSummary = "Workout summary"
+    override val exerciseGuide = "Exercise guide"
+    override val saveWorkout = "Save workout"
+    override val savePartialWorkout = "Save partial workout"
+    override val startSet = "Start set"
+    override val finishSet = "Finish set"
+    override val endWorkoutEarly = "End workout early"
+    override val loggedSets = "Logged sets"
+    override val savePartialDialogTitle = "Save a partial workout?"
+    override val keepGoing = "Keep going"
+    override val totalTime = "Total time"
+    override val actualRepetitions = "Actual repetitions"
+    override val decreaseRepetitions = "Decrease repetitions"
+    override val repetitions = "Repetitions"
+    override val increaseRepetitions = "Increase repetitions"
+    override val confirmSkippedSet = "Confirm skipped set"
+    override val confirmReps = "Confirm reps"
+    override val skipSetZeroReps = "Skip set (0 reps)"
+    override val noSavedWorkoutsTitle = "No saved workouts yet"
+    override val noSavedWorkoutsBody = "Save a workout to review your sets and times here."
+    override val noSetsRecorded = "No sets recorded"
+    override val startingPosition = "Starting position"
+    override val movement = "Movement"
+    override val formCues = "Form cues"
+    override val techniqueVideo = "Technique video"
+    override val watchOnYoutube = "Watch on YouTube"
+    override val videoErrorTitle = "Couldn’t open video"
+    override val videoErrorBody = "No YouTube app or browser is available on this device. You can still follow the offline guide above."
+    override val reminderChannelName = "Workout reminders"
+    override val reminderChannelDescription = "Reminders at your chosen hours when routines are still pending for this week’s plan."
+    override val reminderTodayMarker = "Today"
+    override val settingsTitle = "Settings"
+    override val settingsLanguageTitle = "Language"
+    override val settingsLanguageSubtitle = "Applies immediately to screens, offline guides, and reminders."
+    override val settingsTrainingDaysTitle = "Training days"
+    override val settingsTrainingDaysHint = "Choose 1 to 7 days. Consecutive training days rotate full body, upper body, and lower body & core."
+    override val settingsMinOneDayHint = "Keep at least one training day selected."
+    override val settingsRemindersTitle = "Reminder hours"
+    override val settingsRemindersSubtitle = "Choose whole hours in local time to be reminded when routines are still pending this week."
+    override val settingsRemindersOff = "Off"
+    override val settingsClearAllHours = "Clear all"
+    override val settingsRemindersOffHint = "Reminders are off. Select any hour to re-enable them."
+    override val settingsPermissionDeniedTitle = "Notifications are off"
+    override val settingsPermissionDeniedBody = "Your reminder hours are saved, but Android notifications are blocked for this app."
+    override val settingsEnableNotifications = "Enable notifications"
 
-private val SpanishStrings = AppStrings(
-    language = AppLanguage.Es,
-    appName = "Diario de entrenamiento",
-    navWeeklyPlan = "Plan semanal",
-    navHistory = "Historial",
-    navSettings = "Ajustes",
-    backWorkout = "Entrenamiento",
-    errorSaveTitle = "No se pudieron guardar los cambios",
-    errorOpenTitle = "No se pudo abrir el diario",
-    errorStorageBody = "Comprueba el almacenamiento del dispositivo e inténtalo de nuevo.",
-    close = "Cerrar",
-    retry = "Reintentar",
-    thisWeekSection = "Esta semana",
-    todayBadge = "Hoy",
-    statusRest = "Descanso",
-    statusPending = "Pendiente",
-    statusInProgress = "En curso",
-    statusComplete = "Completada",
-    statusPartial = "Parcial",
-    restDay = "Día de descanso",
-    restAndRecovery = "Descanso y recuperación",
-    nextWorkout = "Próximo entrenamiento",
-    hideRoutineDetails = "Ocultar detalles de la rutina",
-    showRoutineDetails = "Mostrar detalles de la rutina",
-    expanded = "Expandido",
-    collapsed = "Contraído",
-    resumeWorkout = "Reanudar entrenamiento",
-    continueWorkout = "Continuar entrenamiento",
-    repeatWorkout = "Repetir entrenamiento",
-    startWorkout = "Iniciar entrenamiento",
-    finishInProgressFirst = "Termina primero tu entrenamiento en curso.",
-    openExerciseGuide = "Abrir guía del ejercicio",
-    workoutSummary = "Resumen del entrenamiento",
-    exerciseGuide = "Guía del ejercicio",
-    saveWorkout = "Guardar entrenamiento",
-    savePartialWorkout = "Guardar entrenamiento parcial",
-    startSet = "Iniciar serie",
-    finishSet = "Terminar serie",
-    endWorkoutEarly = "Terminar antes",
-    loggedSets = "Series registradas",
-    savePartialDialogTitle = "¿Guardar entrenamiento parcial?",
-    keepGoing = "Seguir",
-    totalTime = "Tiempo total",
-    actualRepetitions = "Repeticiones realizadas",
-    decreaseRepetitions = "Reducir repeticiones",
-    repetitions = "Repeticiones",
-    increaseRepetitions = "Aumentar repeticiones",
-    confirmSkippedSet = "Confirmar serie omitida",
-    confirmReps = "Confirmar repeticiones",
-    skipSetZeroReps = "Omitir serie (0 reps)",
-    noSavedWorkoutsTitle = "Aún no hay entrenamientos guardados",
-    noSavedWorkoutsBody = "Guarda un entrenamiento para revisar aquí tus series y tiempos.",
-    noSetsRecorded = "No se registraron series",
-    startingPosition = "Posición inicial",
-    movement = "Movimiento",
-    formCues = "Claves técnicas",
-    techniqueVideo = "Vídeo de técnica",
-    watchOnYoutube = "Ver en YouTube",
-    videoErrorTitle = "No se pudo abrir el vídeo",
-    videoErrorBody = "No hay ninguna aplicación de YouTube ni navegador disponible en este dispositivo. Puedes seguir la guía sin conexión de arriba.",
-    reminderChannelName = "Recordatorios de entrenamiento",
-    reminderChannelDescription = "Recordatorios a las horas elegidas cuando quedan rutinas pendientes en el plan de esta semana.",
-    reminderTodayMarker = "Hoy",
-    settingsTitle = "Ajustes",
-    settingsLanguageTitle = "Idioma",
-    settingsLanguageSubtitle = "Se aplica al instante a pantallas, guías sin conexión y recordatorios.",
-    settingsTrainingDaysTitle = "Días de entrenamiento",
-    settingsTrainingDaysHint = "Elige de 1 a 7 días. Los entrenamientos alternan cuerpo completo, tren superior y tren inferior y core.",
-    settingsMinOneDayHint = "Mantén al menos un día de entrenamiento seleccionado.",
-    settingsRemindersTitle = "Horas de recordatorio",
-    settingsRemindersSubtitle = "Elige horas en punto en tu hora local para recibir recordatorios cuando queden rutinas pendientes esta semana.",
-    settingsRemindersOff = "Desactivados",
-    settingsClearAllHours = "Borrar todas",
-    settingsRemindersOffHint = "Los recordatorios están desactivados. Selecciona cualquier hora para volver a activarlos.",
-    settingsPermissionDeniedTitle = "Notificaciones desactivadas",
-    settingsPermissionDeniedBody = "Tus horas de recordatorio están guardadas, pero las notificaciones de Android están bloqueadas para esta aplicación.",
-    settingsEnableNotifications = "Activar notificaciones",
-)
+    override fun weekOfCycle(weekNumber: Int, totalWeeks: Int) = "Week $weekNumber of $totalWeeks"
+
+    override fun weeklyProgressLabel(completed: Int, total: Int) = when {
+        total == 1 && completed == 1 -> "1 routine complete"
+        total == 1 -> "$completed of 1 routine complete"
+        total > 0 && completed == total -> "All $total routines complete"
+        else -> "$completed of $total routines complete"
+    }
+
+    override fun todaySection(day: String) = "Today · $day"
+    override fun noWorkoutScheduled(day: String) = "No workout scheduled for $day."
+    override fun routineStats(exercises: Int, sets: Int) = "$exercises exercises  ·  $sets sets"
+    override fun scheduledRoutineStats(exercises: Int, sets: Int, day: String) =
+        "$exercises exercises  ·  $sets sets  ·  Scheduled for $day"
+    override fun setsPerformed(performed: Int, total: Int) = "$performed of $total sets performed"
+    override fun finishPreviousWeekHint(week: String) =
+        "Finish your workout from $week to start this week’s routines."
+    override fun resumeRoutine(name: String) = "Resume $name"
+    override fun continueRoutine(name: String) = "Continue $name"
+    override fun repeatRoutine(name: String) = "Repeat $name"
+    override fun startRoutine(name: String) = "Start $name"
+    override fun setsCount(sets: Int) = if (sets == 1) "1 set" else "$sets sets"
+    override fun summaryStats(performed: Int, total: Int, reps: Long) =
+        "$performed of $total sets performed  ·  $reps reps"
+    override fun setPrescription(number: Int, total: Int, target: Int) =
+        "Set $number of $total  ·  Target $target reps"
+    override fun savePartialDialogBody(performed: Int, total: Int) =
+        "You performed $performed of $total sets. This workout won’t count toward the weekly plan."
+    override fun workoutElapsed(clock: String) = "Workout  ·  $clock"
+    override fun setSkipped(number: Int) = "Set $number  ·  Skipped"
+    override fun setReps(number: Int, reps: Int) = "Set $number  ·  $reps reps"
+    override fun opensExternally(channel: String) = "$channel  ·  Opens externally"
+    override fun reminderTitle(pendingCount: Int) = if (pendingCount == 1) {
+        "1 routine pending this week"
+    } else {
+        "$pendingCount routines pending this week"
+    }
+    override fun settingsCycleSummary(daysPerWeek: Int, totalWeeks: Int): String {
+        val daysText = if (daysPerWeek == 1) "1 day/week" else "$daysPerWeek days/week"
+        val cycleText = if (totalWeeks == 1) "1-week cycle" else "$totalWeeks-week cycle"
+        return "$daysText  ·  $cycleText"
+    }
+    override fun settingsRemindersCount(count: Int) = if (count == 1) "1 hour" else "$count hours"
+}
+
+private object SpanishStrings : AppStrings {
+    override val language = AppLanguage.Es
+    override val appName = "Diario de entrenamiento"
+    override val navWeeklyPlan = "Plan semanal"
+    override val navHistory = "Historial"
+    override val navSettings = "Ajustes"
+    override val backWorkout = "Entrenamiento"
+    override val errorSaveTitle = "No se pudieron guardar los cambios"
+    override val errorOpenTitle = "No se pudo abrir el diario"
+    override val errorStorageBody = "Comprueba el almacenamiento del dispositivo e inténtalo de nuevo."
+    override val close = "Cerrar"
+    override val retry = "Reintentar"
+    override val thisWeekSection = "Esta semana"
+    override val todayBadge = "Hoy"
+    override val statusRest = "Descanso"
+    override val statusPending = "Pendiente"
+    override val statusInProgress = "En curso"
+    override val statusComplete = "Completada"
+    override val statusPartial = "Parcial"
+    override val restDay = "Día de descanso"
+    override val restAndRecovery = "Descanso y recuperación"
+    override val nextWorkout = "Próximo entrenamiento"
+    override val hideRoutineDetails = "Ocultar detalles de la rutina"
+    override val showRoutineDetails = "Mostrar detalles de la rutina"
+    override val expanded = "Expandido"
+    override val collapsed = "Contraído"
+    override val resumeWorkout = "Reanudar entrenamiento"
+    override val continueWorkout = "Continuar entrenamiento"
+    override val repeatWorkout = "Repetir entrenamiento"
+    override val startWorkout = "Iniciar entrenamiento"
+    override val finishInProgressFirst = "Termina primero tu entrenamiento en curso."
+    override val openExerciseGuide = "Abrir guía del ejercicio"
+    override val workoutSummary = "Resumen del entrenamiento"
+    override val exerciseGuide = "Guía del ejercicio"
+    override val saveWorkout = "Guardar entrenamiento"
+    override val savePartialWorkout = "Guardar entrenamiento parcial"
+    override val startSet = "Iniciar serie"
+    override val finishSet = "Terminar serie"
+    override val endWorkoutEarly = "Terminar antes"
+    override val loggedSets = "Series registradas"
+    override val savePartialDialogTitle = "¿Guardar entrenamiento parcial?"
+    override val keepGoing = "Seguir"
+    override val totalTime = "Tiempo total"
+    override val actualRepetitions = "Repeticiones realizadas"
+    override val decreaseRepetitions = "Reducir repeticiones"
+    override val repetitions = "Repeticiones"
+    override val increaseRepetitions = "Aumentar repeticiones"
+    override val confirmSkippedSet = "Confirmar serie omitida"
+    override val confirmReps = "Confirmar repeticiones"
+    override val skipSetZeroReps = "Omitir serie (0 reps)"
+    override val noSavedWorkoutsTitle = "Aún no hay entrenamientos guardados"
+    override val noSavedWorkoutsBody = "Guarda un entrenamiento para revisar aquí tus series y tiempos."
+    override val noSetsRecorded = "No se registraron series"
+    override val startingPosition = "Posición inicial"
+    override val movement = "Movimiento"
+    override val formCues = "Claves técnicas"
+    override val techniqueVideo = "Vídeo de técnica"
+    override val watchOnYoutube = "Ver en YouTube"
+    override val videoErrorTitle = "No se pudo abrir el vídeo"
+    override val videoErrorBody = "No hay ninguna aplicación de YouTube ni navegador disponible en este dispositivo. Puedes seguir la guía sin conexión de arriba."
+    override val reminderChannelName = "Recordatorios de entrenamiento"
+    override val reminderChannelDescription = "Recordatorios a las horas elegidas cuando quedan rutinas pendientes en el plan de esta semana."
+    override val reminderTodayMarker = "Hoy"
+    override val settingsTitle = "Ajustes"
+    override val settingsLanguageTitle = "Idioma"
+    override val settingsLanguageSubtitle = "Se aplica al instante a pantallas, guías sin conexión y recordatorios."
+    override val settingsTrainingDaysTitle = "Días de entrenamiento"
+    override val settingsTrainingDaysHint = "Elige de 1 a 7 días. Los entrenamientos alternan cuerpo completo, tren superior y tren inferior y core."
+    override val settingsMinOneDayHint = "Mantén al menos un día de entrenamiento seleccionado."
+    override val settingsRemindersTitle = "Horas de recordatorio"
+    override val settingsRemindersSubtitle = "Elige horas en punto en tu hora local para recibir recordatorios cuando queden rutinas pendientes esta semana."
+    override val settingsRemindersOff = "Desactivados"
+    override val settingsClearAllHours = "Borrar todas"
+    override val settingsRemindersOffHint = "Los recordatorios están desactivados. Selecciona cualquier hora para volver a activarlos."
+    override val settingsPermissionDeniedTitle = "Notificaciones desactivadas"
+    override val settingsPermissionDeniedBody = "Tus horas de recordatorio están guardadas, pero las notificaciones de Android están bloqueadas para esta aplicación."
+    override val settingsEnableNotifications = "Activar notificaciones"
+
+    override fun weekOfCycle(weekNumber: Int, totalWeeks: Int) = "Semana $weekNumber de $totalWeeks"
+
+    override fun weeklyProgressLabel(completed: Int, total: Int) = when {
+        total == 1 && completed == 1 -> "1 rutina completada"
+        total == 1 -> "$completed de 1 rutina completada"
+        total > 0 && completed == total -> "Las $total rutinas completadas"
+        else -> "$completed de $total rutinas completadas"
+    }
+
+    override fun todaySection(day: String) = "Hoy · $day"
+    override fun noWorkoutScheduled(day: String) =
+        "No hay entrenamiento programado para el ${day.lowercase(language.locale)}."
+    override fun routineStats(exercises: Int, sets: Int) = "$exercises ejercicios  ·  $sets series"
+    override fun scheduledRoutineStats(exercises: Int, sets: Int, day: String) =
+        "$exercises ejercicios  ·  $sets series  ·  Programada para el ${day.lowercase(language.locale)}"
+    override fun setsPerformed(performed: Int, total: Int) = "$performed de $total series completadas"
+    override fun finishPreviousWeekHint(week: String) =
+        "Termina tu entrenamiento de $week para empezar las rutinas de esta semana."
+    override fun resumeRoutine(name: String) = "Reanudar $name"
+    override fun continueRoutine(name: String) = "Continuar $name"
+    override fun repeatRoutine(name: String) = "Repetir $name"
+    override fun startRoutine(name: String) = "Iniciar $name"
+    override fun setsCount(sets: Int) = if (sets == 1) "1 serie" else "$sets series"
+    override fun summaryStats(performed: Int, total: Int, reps: Long) =
+        "$performed de $total series completadas  ·  $reps reps"
+    override fun setPrescription(number: Int, total: Int, target: Int) =
+        "Serie $number de $total  ·  Objetivo $target reps"
+    override fun savePartialDialogBody(performed: Int, total: Int) =
+        "Has completado $performed de $total series. Este entrenamiento no contará para el plan semanal."
+    override fun workoutElapsed(clock: String) = "Entrenamiento  ·  $clock"
+    override fun setSkipped(number: Int) = "Serie $number  ·  Omitida"
+    override fun setReps(number: Int, reps: Int) = "Serie $number  ·  $reps reps"
+    override fun opensExternally(channel: String) = "$channel  ·  Se abre externamente"
+    override fun reminderTitle(pendingCount: Int) = if (pendingCount == 1) {
+        "1 rutina pendiente esta semana"
+    } else {
+        "$pendingCount rutinas pendientes esta semana"
+    }
+    override fun settingsCycleSummary(daysPerWeek: Int, totalWeeks: Int): String {
+        val daysText = if (daysPerWeek == 1) "1 día/semana" else "$daysPerWeek días/semana"
+        val cycleText = if (totalWeeks == 1) "ciclo de 1 semana" else "ciclo de $totalWeeks semanas"
+        return "$daysText  ·  $cycleText"
+    }
+    override fun settingsRemindersCount(count: Int) = if (count == 1) "1 hora" else "$count horas"
+}
 
 fun appStrings(language: AppLanguage): AppStrings = when (language) {
     AppLanguage.En -> EnglishStrings
     AppLanguage.Es -> SpanishStrings
 }
 
-val LocalAppLanguage = compositionLocalOf { AppLanguage.En }
-val LocalAppStrings = compositionLocalOf { EnglishStrings }
+val LocalAppStrings = compositionLocalOf<AppStrings> { EnglishStrings }
 
 private val spanishRoutineNames: Map<String, String> = mapOf(
     fullBody.id to "Fuerza de cuerpo completo",

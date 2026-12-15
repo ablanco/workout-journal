@@ -124,8 +124,7 @@ internal class AndroidReminderNotifier(context: Context) : ReminderNotifier {
         if (!DailyReminders.canPostNotifications(appContext)) {
             return false
         }
-        val language = (appContext as? JournalApp)?.settingsStore?.load()?.language ?: AppLanguage.En
-        DailyReminders.ensureChannel(appContext, language)
+        DailyReminders.ensureChannel(appContext, content.language)
         val launchIntent = Intent(appContext, MainActivity::class.java).apply {
             action = Intent.ACTION_MAIN
             addCategory(Intent.CATEGORY_LAUNCHER)
@@ -161,12 +160,9 @@ internal class AndroidReminderNotifier(context: Context) : ReminderNotifier {
 internal object DailyReminders {
     private val mutex = Mutex()
 
-    fun ensureChannel(context: Context, language: AppLanguage? = null) {
+    fun ensureChannel(context: Context, language: AppLanguage) {
         val appContext = context.applicationContext
-        val resolvedLanguage = language
-            ?: (appContext as? JournalApp)?.settingsStore?.load()?.language
-            ?: AppLanguage.En
-        val strings = appStrings(resolvedLanguage)
+        val strings = appStrings(language)
         val manager = appContext.getSystemService(NotificationManager::class.java)
         val channel = NotificationChannel(
             REMINDER_CHANNEL_ID,

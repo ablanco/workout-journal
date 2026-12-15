@@ -115,8 +115,8 @@ internal fun routineActionState(
 
 @Composable
 fun WeeklyPlan(model: JournalViewModel) {
-    val language = LocalAppLanguage.current
     val strings = LocalAppStrings.current
+    val language = strings.language
     val trainingDays = model.settings.trainingDays
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     val today by produceState(LocalDate.now(), lifecycle) {
@@ -229,7 +229,7 @@ private fun WeeklyProgressCard(
     completedCount: Int,
     completedByRoutine: List<Boolean>,
 ) {
-    val language = LocalAppLanguage.current
+    val strings = LocalAppStrings.current
     Column(
         Modifier
             .fillMaxWidth()
@@ -238,7 +238,7 @@ private fun WeeklyProgressCard(
             .semantics(mergeDescendants = true) {},
     ) {
         Text(
-            weeklyProgressLabel(completedCount, completedByRoutine.size, language),
+            strings.weeklyProgressLabel(completedCount, completedByRoutine.size),
             fontWeight = FontWeight.SemiBold,
             style = MaterialTheme.typography.titleMedium,
         )
@@ -258,8 +258,8 @@ private fun WeeklyProgressCard(
 
 @Composable
 private fun RestDayCard(today: LocalDate, trainingDays: Set<DayOfWeek>) {
-    val language = LocalAppLanguage.current
     val strings = LocalAppStrings.current
+    val language = strings.language
     val next = nextPlannedDay(today, trainingDays)
     val nextRoutine = checkNotNull(next.routine)
     Column(Modifier.fillMaxWidth().clip(CardShape).background(Color.White)) {
@@ -318,8 +318,8 @@ private fun WeeklyOverviewCard(
     onTogglePreview: (PlannedDay) -> Unit,
     onOpenGuide: (Exercise) -> Unit,
 ) {
-    val language = LocalAppLanguage.current
     val strings = LocalAppStrings.current
+    val language = strings.language
     Column(Modifier.fillMaxWidth().clip(CardShape).background(Color.White)) {
         schedule.forEachIndexed { index, planned ->
             if (index > 0) HorizontalDivider(Modifier.padding(horizontal = 16.dp))
@@ -447,8 +447,8 @@ private fun ActiveSessionBanner(
     enabled: Boolean,
     onResume: () -> Unit,
 ) {
-    val language = LocalAppLanguage.current
     val strings = LocalAppStrings.current
+    val language = strings.language
     val routineName = localizedRoutineName(active.routine, language)
     Column(
         Modifier
@@ -501,8 +501,8 @@ private fun RoutineCard(
     onResume: () -> Unit,
     onOpenGuide: (Exercise) -> Unit,
 ) {
-    val language = LocalAppLanguage.current
     val strings = LocalAppStrings.current
+    val language = strings.language
     val action = routineActionState(routine, complete, active, monday, busy, language)
     Column(Modifier.fillMaxWidth().clip(CardShape).background(Color.White)) {
         Column(
@@ -581,8 +581,8 @@ private fun ExerciseRow(
     enabled: Boolean,
     onOpenGuide: () -> Unit,
 ) {
-    val language = LocalAppLanguage.current
     val strings = LocalAppStrings.current
+    val language = strings.language
     val guide = exercise.guide()
     val illustration = equipmentArt(exercise)
     val tint = guide?.art?.tint ?: illustration.tint

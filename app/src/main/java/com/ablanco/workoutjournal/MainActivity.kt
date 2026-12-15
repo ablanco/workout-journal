@@ -81,7 +81,6 @@ class MainActivity : ComponentActivity() {
                 ),
             ) {
                 CompositionLocalProvider(
-                    LocalAppLanguage provides language,
                     LocalAppStrings provides appStrings(language),
                 ) {
                     Journal(
@@ -140,8 +139,8 @@ private fun Journal(
     notificationsEnabled: Boolean,
     onEnableNotifications: () -> Unit,
 ) {
-    val language = LocalAppLanguage.current
     val strings = LocalAppStrings.current
+    val language = strings.language
     val screen = model.screen
     val guide = model.guide
     val stateHolder = rememberSaveableStateHolder()

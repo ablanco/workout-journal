@@ -24,7 +24,9 @@ import kotlinx.coroutines.launch
 
 class JournalApp : Application() {
     val database by lazy {
-        Room.databaseBuilder(this, JournalDatabase::class.java, "journal.db").build()
+        Room.databaseBuilder(this, JournalDatabase::class.java, "journal.db")
+            .addMigrations(MIGRATION_1_2)
+            .build()
     }
     val settingsStore: SettingsStore by lazy { SharedPrefsSettingsStore(this) }
     val applicationScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
@@ -113,12 +115,12 @@ class JournalViewModel internal constructor(
     }
 
     fun setReminderHours(hours: Set<Int>) {
-        val valid = hours.filter { it in 0..23 }.toSet()
+        val valid = normalizeReminderHours(hours).toSet()
         updateSettings { it.copy(reminderHours = valid) }
     }
 
     fun toggleReminderHour(hour: Int) {
-        if (hour !in 0..23) return
+        if (hour !in REMINDER_HOUR_RANGE) return
         val current = settings.reminderHours
         val updated = if (hour in current) current - hour else current + hour
         setReminderHours(updated)
@@ -189,6 +191,7 @@ class JournalViewModel internal constructor(
                 monday = monday.toString(),
                 startedAt = started.wallMillis,
                 startedElapsed = started.elapsedMillis,
+                plannedDay = today.dayOfWeek.name,
             ),
         )
     }

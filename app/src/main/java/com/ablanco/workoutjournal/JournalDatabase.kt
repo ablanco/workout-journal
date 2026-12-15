@@ -9,6 +9,8 @@ import androidx.room.Transaction
 import androidx.room.TypeConverter
 import androidx.room.TypeConverters
 import androidx.room.Update
+import androidx.room.migration.Migration
+import androidx.sqlite.db.SupportSQLiteDatabase
 import kotlinx.serialization.json.Json
 
 // Keep the prescription with the workout so edits to the catalog cannot change old sessions.
@@ -45,7 +47,13 @@ abstract class SessionDao {
     }
 }
 
-@Database(entities = [WorkoutSession::class], version = 1)
+val MIGRATION_1_2 = object : Migration(1, 2) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL("ALTER TABLE sessions ADD COLUMN plannedDay TEXT")
+    }
+}
+
+@Database(entities = [WorkoutSession::class], version = 2)
 @TypeConverters(SessionConverters::class)
 abstract class JournalDatabase : RoomDatabase() {
     abstract fun sessions(): SessionDao

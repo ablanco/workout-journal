@@ -30,8 +30,8 @@ import androidx.compose.ui.unit.dp
 @Composable
 fun ExerciseGuideScreen(guide: ExerciseGuide, backLabel: String, onBack: () -> Unit) {
     val context = LocalContext.current
-    val language = LocalAppLanguage.current
     val strings = LocalAppStrings.current
+    val language = strings.language
     val displayGuide = localizedExerciseGuide(guide, language)
     var videoUnavailable by rememberSaveable { mutableStateOf(false) }
     val tint = displayGuide.art.tint

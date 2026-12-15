@@ -23,8 +23,8 @@ import java.time.LocalDate
 
 @Composable
 fun History(history: List<WorkoutSession>, open: (WorkoutSession) -> Unit) {
-    val language = LocalAppLanguage.current
     val strings = LocalAppStrings.current
+    val language = strings.language
     LazyColumn(
         Modifier.fillMaxSize(), contentPadding = PaddingValues(22.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp),
@@ -86,8 +86,8 @@ private fun Result(session: WorkoutSession) {
 
 @Composable
 fun SessionDetails(session: WorkoutSession, back: () -> Unit) {
-    val language = LocalAppLanguage.current
     val strings = LocalAppStrings.current
+    val language = strings.language
     Column(Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 12.dp)) {
         BackBar(strings.navHistory, back)
         Spacer(Modifier.height(16.dp))
@@ -116,8 +116,8 @@ fun SessionDetails(session: WorkoutSession, back: () -> Unit) {
 
 @Composable
 fun SetList(sets: List<LoggedSet>) {
-    val language = LocalAppLanguage.current
     val strings = LocalAppStrings.current
+    val language = strings.language
     sets.groupBy { it.exercise }.forEach { (name, exerciseSets) ->
         Column(Modifier.fillMaxWidth().padding(top = 12.dp).background(Color.White, CardShape).padding(18.dp)) {
             Text(localizedExerciseName(name, language), fontWeight = FontWeight.Bold, fontSize = 17.sp)

@@ -34,8 +34,8 @@ import kotlinx.coroutines.delay
 
 @Composable
 fun Workout(session: WorkoutSession, model: JournalViewModel) {
-    val language = LocalAppLanguage.current
     val strings = LocalAppStrings.current
+    val language = strings.language
     var endingEarly by rememberSaveable { mutableStateOf(false) }
     val current = session.current
     val timer = session.timer

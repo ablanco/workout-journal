@@ -627,12 +627,159 @@ class WorkoutTest {
         )
     }
 
-    private fun perform(routine: Routine, startDate: LocalDate, reps: List<Int>): WorkoutSession {
+    @Test
+    fun sevenDayScheduleCreditsExactPlannedDayAndKeepsActiveSessionBoundAcrossMidnight() {
+        val zone = ZoneId.of("Europe/Madrid")
+        val allDays = DayOfWeek.entries.toSet()
+        val week1Schedule = weeklySchedule(monday, allDays)
+        val monSlot = week1Schedule.first { it.day == DayOfWeek.MONDAY }
+        val sunSlot = week1Schedule.first { it.day == DayOfWeek.SUNDAY }
+        assertEquals(fullBody, monSlot.routine)
+        assertEquals(fullBody, sunSlot.routine)
+
+        // 1) Missing Monday and completing Sunday marks ONLY Sunday complete; Monday remains pending.
+        var currentMoment = Moment(
+            wallMillis = ZonedDateTime.of(sunday, LocalTime.of(10, 0), zone).toInstant().toEpochMilli(),
+            elapsedMillis = 5_000L,
+        )
+        val sundayOnlyModel = JournalViewModel(
+            dao = FakeSessionDao(),
+            savedState = SavedStateHandle(),
+            scope = CoroutineScope(Dispatchers.Unconfined),
+            now = { currentMoment },
+            zone = { zone },
+            settingsStore = InMemorySettingsStore(AppSettings(trainingDays = allDays)),
+        )
+        completeViaModel(sundayOnlyModel, fullBody, currentMoment) { currentMoment = it }
+        assertEquals(DayOfWeek.SUNDAY.name, sundayOnlyModel.history.single().plannedDay)
+        assertFalse(sundayOnlyModel.history.isPlannedDayComplete(week1Schedule, monSlot, monday))
+        assertTrue(sundayOnlyModel.history.isPlannedDayComplete(week1Schedule, sunSlot, monday))
+        assertEquals(1, sundayOnlyModel.history.completedPlannedDayCount(week1Schedule, monday))
+
+        // 2) Completing Monday twice marks ONLY Monday complete; Sunday remains pending.
+        currentMoment = Moment(
+            wallMillis = ZonedDateTime.of(monday, LocalTime.of(9, 0), zone).toInstant().toEpochMilli(),
+            elapsedMillis = 5_000L,
+        )
+        val mondayRepeatModel = JournalViewModel(
+            dao = FakeSessionDao(),
+            savedState = SavedStateHandle(),
+            scope = CoroutineScope(Dispatchers.Unconfined),
+            now = { currentMoment },
+            zone = { zone },
+            settingsStore = InMemorySettingsStore(AppSettings(trainingDays = allDays)),
+        )
+        completeViaModel(mondayRepeatModel, fullBody, currentMoment) { currentMoment = it }
+        currentMoment = Moment(currentMoment.wallMillis + 3_600_000L, currentMoment.elapsedMillis + 3_600_000L)
+        completeViaModel(mondayRepeatModel, fullBody, currentMoment) { currentMoment = it }
+        assertTrue(mondayRepeatModel.history.all { it.plannedDay == DayOfWeek.MONDAY.name })
+        assertTrue(mondayRepeatModel.history.isPlannedDayComplete(week1Schedule, monSlot, monday))
+        assertFalse(mondayRepeatModel.history.isPlannedDayComplete(week1Schedule, sunSlot, monday))
+        assertEquals(1, mondayRepeatModel.history.completedPlannedDayCount(week1Schedule, monday))
+
+        // 3) Active Monday session stays bound to Monday across midnight/day rollover (even on Sunday).
+        currentMoment = Moment(
+            wallMillis = ZonedDateTime.of(monday, LocalTime.of(23, 50), zone).toInstant().toEpochMilli(),
+            elapsedMillis = 5_000L,
+        )
+        val rolloverModel = JournalViewModel(
+            dao = FakeSessionDao(),
+            savedState = SavedStateHandle(),
+            scope = CoroutineScope(Dispatchers.Unconfined),
+            now = { currentMoment },
+            zone = { zone },
+            settingsStore = InMemorySettingsStore(AppSettings(trainingDays = allDays)),
+        )
+        rolloverModel.start(fullBody)
+        val activeMon = checkNotNull(rolloverModel.active)
+        assertEquals(DayOfWeek.MONDAY.name, activeMon.plannedDay)
+        assertEquals(
+            DayOfWeek.MONDAY,
+            activePlannedDay(week1Schedule, activeMon, monday, emptyList(), today = DayOfWeek.TUESDAY),
+        )
+        assertEquals(
+            DayOfWeek.MONDAY,
+            activePlannedDay(week1Schedule, activeMon, monday, emptyList(), today = DayOfWeek.SUNDAY),
+        )
+
+        // 4) Mid-week schedule change: completing fullBody on Tuesday (even twice) then switching to k=7
+        // preserves 1 credit (Monday) without marking Sunday complete.
+        val tuesday = LocalDate.of(2026, 12, 8)
+        currentMoment = Moment(
+            wallMillis = ZonedDateTime.of(tuesday, LocalTime.of(10, 0), zone).toInstant().toEpochMilli(),
+            elapsedMillis = 5_000L,
+        )
+        val midWeekModel = JournalViewModel(
+            dao = FakeSessionDao(),
+            savedState = SavedStateHandle(),
+            scope = CoroutineScope(Dispatchers.Unconfined),
+            now = { currentMoment },
+            zone = { zone },
+            settingsStore = InMemorySettingsStore(AppSettings(trainingDays = setOf(DayOfWeek.TUESDAY))),
+        )
+        completeViaModel(midWeekModel, fullBody, currentMoment) { currentMoment = it }
+        currentMoment = Moment(currentMoment.wallMillis + 3_600_000L, currentMoment.elapsedMillis + 3_600_000L)
+        completeViaModel(midWeekModel, fullBody, currentMoment) { currentMoment = it }
+        midWeekModel.setTrainingDays(allDays)
+        assertTrue(midWeekModel.history.isPlannedDayComplete(week1Schedule, monSlot, monday))
+        assertFalse(midWeekModel.history.isPlannedDayComplete(week1Schedule, sunSlot, monday))
+        assertEquals(1, midWeekModel.history.completedPlannedDayCount(week1Schedule, monday))
+
+        // 5) Legacy Room v1 row (plannedDay = null) credits Monday on k=7 without marking Sunday complete,
+        // and still credits normally on k=1..6.
+        val legacyFull = perform(fullBody, monday, List(fullBody.totalSets) { 10 }, plannedDay = null)
+        val legacyHistory = listOf(legacyFull)
+        assertTrue(legacyHistory.isPlannedDayComplete(week1Schedule, monSlot, monday))
+        assertFalse(legacyHistory.isPlannedDayComplete(week1Schedule, sunSlot, monday))
+        assertEquals(1, legacyHistory.completedPlannedDayCount(week1Schedule, monday))
+
+        val threeDaySchedule = weeklySchedule(monday, DEFAULT_TRAINING_DAYS)
+        val threeDayMon = threeDaySchedule.first { it.day == DayOfWeek.MONDAY }
+        assertTrue(legacyHistory.isPlannedDayComplete(threeDaySchedule, threeDayMon, monday))
+        assertEquals(1, legacyHistory.completedPlannedDayCount(threeDaySchedule, monday))
+
+        // Combining a legacy v1 row with a Sunday completion credits both Monday and Sunday on k=7.
+        val combined = legacyHistory + sundayOnlyModel.history
+        assertTrue(combined.isPlannedDayComplete(week1Schedule, monSlot, monday))
+        assertTrue(combined.isPlannedDayComplete(week1Schedule, sunSlot, monday))
+        assertEquals(2, combined.completedPlannedDayCount(week1Schedule, monday))
+    }
+
+    private fun completeViaModel(
+        model: JournalViewModel,
+        routine: Routine,
+        startMoment: Moment,
+        setMoment: (Moment) -> Unit,
+    ) {
+        var moment = startMoment
+        setMoment(moment)
+        model.start(routine)
+        repeat(routine.totalSets) {
+            moment = Moment(moment.wallMillis + 10_000L, moment.elapsedMillis + 10_000L)
+            setMoment(moment)
+            model.startSet(checkNotNull(model.active))
+            moment = Moment(moment.wallMillis + 15_000L, moment.elapsedMillis + 15_000L)
+            setMoment(moment)
+            model.finishSet(checkNotNull(model.active))
+            model.confirm(checkNotNull(model.active), 10)
+        }
+        moment = Moment(moment.wallMillis + 10_000L, moment.elapsedMillis + 10_000L)
+        setMoment(moment)
+        model.finish(checkNotNull(model.active))
+    }
+
+    private fun perform(
+        routine: Routine,
+        startDate: LocalDate,
+        reps: List<Int>,
+        plannedDay: String? = startDate.dayOfWeek.name,
+    ): WorkoutSession {
         var active = WorkoutSession(
             routine = routine,
             monday = startDate.monday().toString(),
             startedAt = 50_000,
             startedElapsed = 1_000,
+            plannedDay = plannedDay,
         )
         reps.forEachIndexed { index, count ->
             val start = 2_000L + 10_000 * index

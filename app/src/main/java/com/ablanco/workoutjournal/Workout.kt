@@ -219,6 +219,7 @@ data class WorkoutSession(
     val sets: List<LoggedSet> = emptyList(),
     val timer: SetTimer? = null,
     val duration: Long? = null,
+    val plannedDay: String? = null,
 ) {
     val current get() = routine.setAt(sets.size)
     val performed get() = sets.count { it.reps > 0 }
@@ -268,21 +269,29 @@ fun List<WorkoutSession>.isComplete(routine: Routine, monday: LocalDate) = any {
 fun List<WorkoutSession>.completedRoutineCount(plan: List<Routine>, monday: LocalDate): Int =
     plan.count { isComplete(it, monday) }
 
-fun occurrenceIndex(schedule: List<PlannedDay>, planned: PlannedDay): Int {
-    val routine = planned.routine ?: return 0
-    return schedule.count { it.day <= planned.day && it.routine?.id == routine.id }
-}
-
-fun List<WorkoutSession>.completedCountFor(routine: Routine, monday: LocalDate): Int =
-    count { it.isFor(routine, monday) && it.complete }
-
 fun List<WorkoutSession>.isPlannedDayComplete(
     schedule: List<PlannedDay>,
     planned: PlannedDay,
     monday: LocalDate,
 ): Boolean {
     val routine = planned.routine ?: return false
-    return completedCountFor(routine, monday) >= occurrenceIndex(schedule, planned)
+    val occurrences = schedule.filter { it.routine?.id == routine.id }
+    if (occurrences.size <= 1) {
+        return any { it.isFor(routine, monday) && it.complete }
+    }
+    val matching = filter { it.isFor(routine, monday) && it.complete }
+    if (matching.any { it.plannedDay == planned.day.name }) return true
+    val occurrenceNames = occurrences.map { it.day.name }.toSet()
+    val unmatchedOccurrences = occurrences.filter { occ ->
+        matching.none { it.plannedDay == occ.day.name }
+    }
+    val fallbackCredits = matching
+        .filter { it.plannedDay !in occurrenceNames }
+        .map { it.plannedDay }
+        .distinct()
+        .size
+    val unmatchedIndex = unmatchedOccurrences.indexOfFirst { it.day == planned.day }
+    return unmatchedIndex in 0 until fallbackCredits
 }
 
 fun List<WorkoutSession>.completedPlannedDayCount(
@@ -301,6 +310,9 @@ fun activePlannedDay(
     val matching = schedule.filter { it.routine?.id == active.routine.id }
     if (matching.isEmpty()) return null
     if (matching.size == 1) return matching.single().day
+    if (active.plannedDay != null) {
+        matching.firstOrNull { it.day.name == active.plannedDay }?.let { return it.day }
+    }
     matching.firstOrNull { it.day == today }?.let { return it.day }
     return matching.firstOrNull { !history.isPlannedDayComplete(schedule, it, monday) }?.day
         ?: matching.last().day

@@ -25,6 +25,7 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import java.time.DayOfWeek
 
@@ -34,8 +35,8 @@ fun SettingsScreen(
     notificationsEnabled: Boolean,
     onEnableNotifications: () -> Unit,
 ) {
-    val language = LocalAppLanguage.current
     val strings = LocalAppStrings.current
+    val language = strings.language
     val settings = model.settings
     val plans = remember(settings.trainingDays) { generateWeeklyPlans(settings.trainingDays) }
     var attemptedRemoveLastDay by rememberSaveable { mutableStateOf(false) }
@@ -194,35 +195,13 @@ private fun TrainingDaysCard(
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             DayOfWeek.entries.forEach { day ->
-                val isSelected = day in selectedDays
-                val fullDay = dayName(day, language)
-                Surface(
-                    shape = RoundedCornerShape(14.dp),
-                    color = if (isSelected) Pine else Paper,
-                    border = BorderStroke(1.dp, if (isSelected) Pine else Line),
-                    modifier = Modifier
-                        .defaultMinSize(minWidth = 56.dp, minHeight = 48.dp)
-                        .clip(RoundedCornerShape(14.dp))
-                        .toggleable(
-                            value = isSelected,
-                            role = Role.Checkbox,
-                            onValueChange = { onToggleDay(day) },
-                        )
-                        .semantics {
-                            contentDescription = fullDay
-                        },
-                ) {
-                    Box(
-                        Modifier.padding(horizontal = 12.dp, vertical = 12.dp),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Text(
-                            shortDayName(day, language),
-                            color = if (isSelected) Color.White else Ink,
-                            fontWeight = FontWeight.SemiBold,
-                        )
-                    }
-                }
+                SelectableChip(
+                    label = shortDayName(day, language),
+                    selected = day in selectedDays,
+                    minWidth = 56.dp,
+                    contentDescription = dayName(day, language),
+                    onToggle = { onToggleDay(day) },
+                )
             }
         }
         if (showMinDayWarning) {
@@ -348,34 +327,56 @@ private fun ReminderHoursCard(
             horizontalArrangement = Arrangement.spacedBy(8.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            for (hour in 0..23) {
-                val isSelected = hour in selectedHours
-                val label = formatHour(hour)
-                Surface(
-                    shape = RoundedCornerShape(14.dp),
-                    color = if (isSelected) Pine else Paper,
-                    border = BorderStroke(1.dp, if (isSelected) Pine else Line),
-                    modifier = Modifier
-                        .defaultMinSize(minWidth = 68.dp, minHeight = 48.dp)
-                        .clip(RoundedCornerShape(14.dp))
-                        .toggleable(
-                            value = isSelected,
-                            role = Role.Checkbox,
-                            onValueChange = { onToggleHour(hour) },
-                        ),
-                ) {
-                    Box(
-                        Modifier.padding(horizontal = 12.dp, vertical = 12.dp),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Text(
-                            label,
-                            color = if (isSelected) Color.White else Ink,
-                            fontWeight = FontWeight.SemiBold,
-                        )
-                    }
-                }
+            for (hour in REMINDER_HOUR_RANGE) {
+                SelectableChip(
+                    label = formatHour(hour),
+                    selected = hour in selectedHours,
+                    minWidth = 68.dp,
+                    onToggle = { onToggleHour(hour) },
+                )
             }
+        }
+    }
+}
+
+@Composable
+private fun SelectableChip(
+    label: String,
+    selected: Boolean,
+    minWidth: Dp,
+    onToggle: () -> Unit,
+    contentDescription: String? = null,
+) {
+    val shape = RoundedCornerShape(14.dp)
+    Surface(
+        shape = shape,
+        color = if (selected) Pine else Paper,
+        border = BorderStroke(1.dp, if (selected) Pine else Line),
+        modifier = Modifier
+            .defaultMinSize(minWidth = minWidth, minHeight = 48.dp)
+            .clip(shape)
+            .toggleable(
+                value = selected,
+                role = Role.Checkbox,
+                onValueChange = { onToggle() },
+            )
+            .then(
+                if (contentDescription != null) {
+                    Modifier.semantics { this.contentDescription = contentDescription }
+                } else {
+                    Modifier
+                },
+            ),
+    ) {
+        Box(
+            Modifier.padding(horizontal = 12.dp, vertical = 12.dp),
+            contentAlignment = Alignment.Center,
+        ) {
+            Text(
+                label,
+                color = if (selected) Color.White else Ink,
+                fontWeight = FontWeight.SemiBold,
+            )
         }
     }
 }

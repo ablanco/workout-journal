@@ -186,10 +186,6 @@ class SettingsTest {
         assertEquals(fullBody, mon.routine)
         assertEquals(fullBody, sun.routine)
 
-        assertEquals(1, occurrenceIndex(week1.schedule, mon))
-        assertEquals(1, occurrenceIndex(week1.schedule, tue))
-        assertEquals(2, occurrenceIndex(week1.schedule, sun))
-
         // Completing Monday credits ONLY Monday, not Sunday.
         val monDone = completedSession(fullBody, epochMonday, id = 1)
         val afterMon = listOf(monDone)
@@ -212,6 +208,7 @@ class SettingsTest {
             monday = epochMonday.toString(),
             startedAt = 100_000L,
             startedElapsed = 1_000L,
+            plannedDay = DayOfWeek.SUNDAY.name,
         )
         assertEquals(
             DayOverviewStatus.Complete,
@@ -455,13 +452,19 @@ class SettingsTest {
         assertEquals(1, history.completedPlannedDayCount(sevenDaySchedule, epochMonday))
     }
 
-    private fun completedSession(routine: Routine, startDate: LocalDate, id: Long): WorkoutSession {
+    private fun completedSession(
+        routine: Routine,
+        startDate: LocalDate,
+        id: Long,
+        plannedDay: String? = startDate.dayOfWeek.name,
+    ): WorkoutSession {
         var active = WorkoutSession(
             id = id,
             routine = routine,
             monday = startDate.monday().toString(),
             startedAt = 50_000L,
             startedElapsed = 1_000L,
+            plannedDay = plannedDay,
         )
         repeat(routine.totalSets) { index ->
             val start = 2_000L + 10_000L * index

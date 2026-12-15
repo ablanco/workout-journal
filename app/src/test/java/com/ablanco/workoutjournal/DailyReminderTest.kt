@@ -601,7 +601,75 @@ class DailyReminderTest {
         assertEquals(6, decision.content.pendingRoutines.size)
         assertEquals("6 rutinas pendientes esta semana", decision.content.title)
         assertTrue(decision.content.expandedText.contains("Domingo (Hoy) · Fuerza de cuerpo completo"))
+        assertEquals(AppLanguage.Es, decision.content.language)
         assertEquals(1, notifier.shown.size)
+    }
+
+    @Test
+    fun sevenDayScheduleRemindersDistinguishMissedMondayAndRepeatedMondayOnSunday() {
+        val allDays = DayOfWeek.entries.toSet()
+        val sundayEighteen = instant(weekOneSunday, 18, 0, 0, madrid)
+
+        // Missing Monday and completing Sunday -> Sunday reminder lists Monday as pending, NOT Sunday.
+        val sundayOnly = listOf(completedSession(fullBody, weekOneSunday, id = 1))
+        val afterSundayOnly = evaluateReminder(
+            sessions = sundayOnly,
+            now = sundayEighteen,
+            zone = madrid,
+            reminderHours = setOf(18),
+            trainingDays = allDays,
+        ) as ReminderDecision.Deliver
+        assertEquals(6, afterSundayOnly.content.pendingRoutines.size)
+        assertTrue(afterSundayOnly.content.expandedText.contains("Monday · Full body strength"))
+        assertTrue(!afterSundayOnly.content.expandedText.contains("Sunday"))
+
+        // Completing Monday twice -> Sunday reminder STILL lists Sunday as pending (and NOT Monday).
+        val mondayTwice = listOf(
+            completedSession(fullBody, weekOneMonday, id = 1),
+            completedSession(fullBody, weekOneMonday, id = 2),
+        )
+        val afterMondayTwice = evaluateReminder(
+            sessions = mondayTwice,
+            now = sundayEighteen,
+            zone = madrid,
+            reminderHours = setOf(18),
+            trainingDays = allDays,
+        ) as ReminderDecision.Deliver
+        assertEquals(6, afterMondayTwice.content.pendingRoutines.size)
+        assertTrue(afterMondayTwice.content.expandedText.contains("Sunday (Today) · Full body strength"))
+        assertTrue(!afterMondayTwice.content.expandedText.contains("Monday"))
+    }
+
+    @Test
+    fun staleEarlierUnnotifiedHourDoesNotMisfireWhenLaterHourWakesEarlyWhileDelayedAlarmStillFires() {
+        val hours = setOf(8, 20)
+        // At 19:58 (2 minutes before 20:00), 08:00 is 11h58m old and outside the 2-hour overdue window.
+        // Even if 08:00 was never notified, evaluateReminder must skip as BeforeScheduledTime and re-arm 20:00.
+        val earlyWake = evaluateReminder(
+            sessions = emptyList(),
+            now = instant(weekOneWednesday, 19, 58, 0, madrid),
+            zone = madrid,
+            notifiedSlots = emptySet(),
+            reminderHours = hours,
+        )
+        assertEquals(
+            ReminderDecision.Skip(
+                reason = SkipReason.BeforeScheduledTime,
+                nextTrigger = instant(weekOneWednesday, 20, 0, 0, madrid),
+            ),
+            earlyWake,
+        )
+
+        // Meanwhile, an inexact 08:00 alarm delayed within the 2-hour overdue window (09:30) still fires normally.
+        val delayedEight = evaluateReminder(
+            sessions = emptyList(),
+            now = instant(weekOneWednesday, 9, 30, 0, madrid),
+            zone = madrid,
+            notifiedSlots = emptySet(),
+            reminderHours = hours,
+        ) as ReminderDecision.Deliver
+        assertEquals(ReminderSlot(weekOneWednesday, 8), delayedEight.slot)
+        assertEquals(instant(weekOneWednesday, 20, 0, 0, madrid), delayedEight.nextTrigger)
     }
 
     @Test
@@ -1001,14 +1069,20 @@ class DailyReminderTest {
     private fun instant(date: LocalDate, hour: Int, minute: Int, second: Int, zone: ZoneId): Instant =
         ZonedDateTime.of(date, LocalTime.of(hour, minute, second), zone).toInstant()
 
-    private fun completedSession(routine: Routine, startDate: LocalDate, id: Long): WorkoutSession =
-        partialSession(routine, startDate, List(routine.totalSets) { 10 }, id)
+    private fun completedSession(
+        routine: Routine,
+        startDate: LocalDate,
+        id: Long,
+        plannedDay: String? = startDate.dayOfWeek.name,
+    ): WorkoutSession =
+        partialSession(routine, startDate, List(routine.totalSets) { 10 }, id, plannedDay)
 
     private fun partialSession(
         routine: Routine,
         startDate: LocalDate,
         reps: List<Int>,
         id: Long,
+        plannedDay: String? = startDate.dayOfWeek.name,
     ): WorkoutSession {
         var active = WorkoutSession(
             id = id,
@@ -1016,6 +1090,7 @@ class DailyReminderTest {
             monday = startDate.monday().toString(),
             startedAt = 50_000L,
             startedElapsed = 1_000L,
+            plannedDay = plannedDay,
         )
         reps.forEachIndexed { index, count ->
             val start = 2_000L + 10_000L * index
