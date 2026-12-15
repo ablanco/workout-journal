@@ -21,16 +21,17 @@ import java.util.Locale
 import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.sin
+import kotlin.math.sqrt
 
 internal val SquatTint = Color(0xFFE6F4CE)
 internal val PressTint = Color(0xFFDCEFEA)
-internal val BridgeTint = Color(0xFFFFEDDB)
+internal val BridgeTint = Color(0xFFE1EEF4)
 internal val HandleTint = Color(0xFFE2F1E8)
 internal val ExpanderTint = Color(0xFFFFF0D9)
 internal val RowTint = Color(0xFFE5F2DF)
 internal val DeadliftTint = Color(0xFFEDF2D6)
 internal val AnkleTint = Color(0xFFE1EEF4)
-internal val CoreTint = Color(0xFFFCEBDF)
+internal val CoreTint = Color(0xFFE4F0F3)
 
 enum class EquipmentArt(val tint: Color) {
     Dumbbell(SquatTint),
@@ -47,11 +48,12 @@ enum class RoutineArt {
     LowerBody,
 }
 
-internal val MatTop = Color(0xFFFFCF85)
-internal val MatMid = Color(0xFFFBA151)
-internal val MatShadow = Color(0xFFA64722)
-private val MatCream = Color(0xFFFFE9C2)
-private val MatHighlight = Color(0xFFFFF4DC)
+internal val MatTop = Color(0xFF8CC7D4)
+internal val MatMid = Color(0xFF4F93A6)
+internal val MatShadow = Color(0xFF285E6E)
+private val MatCream = Color(0xFFD4EFF5)
+private val MatHighlight = Color(0xFFEBF7FA)
+private val MatStrapHighlight = Color(0xFFFFF3DF)
 internal val PlateLight = Color(0xFFD5FA83)
 internal val PlateMid = Color(0xFF93CA54)
 internal val PlateDark = Color(0xFF508439)
@@ -109,7 +111,7 @@ fun EquipmentIllustration(kind: EquipmentArt, modifier: Modifier) {
                 translate(0f, -22f) { dumbbell() }
                 translate(0f, 22f) { dumbbell() }
             }
-            EquipmentArt.Mat -> rotate(-30f, Offset.Zero) { mat() }
+            EquipmentArt.Mat -> rotate(-26f, Offset.Zero) { mat() }
             EquipmentArt.PushUpHandles -> {
                 rotate(-16f, Offset.Zero) {
                     translate(-14f, -18f) {
@@ -140,8 +142,10 @@ fun RoutineIllustration(kind: RoutineArt, modifier: Modifier) {
     EquipmentCanvas(modifier) {
         when (kind) {
             RoutineArt.FullBody -> {
-                rotate(32f, Offset.Zero) {
-                    translate(0f, -23f) { mat() }
+                rotate(30f, Offset.Zero) {
+                    translate(0f, -24f) {
+                        scale(0.88f, 0.88f, Offset.Zero) { mat() }
+                    }
                 }
                 rotate(-32f, Offset.Zero) {
                     translate(-12f, 4f) { dumbbell() }
@@ -166,9 +170,9 @@ fun RoutineIllustration(kind: RoutineArt, modifier: Modifier) {
                 }
             }
             RoutineArt.LowerBody -> {
-                rotate(28f, Offset.Zero) {
+                rotate(26f, Offset.Zero) {
                     translate(0f, -28f) {
-                        scale(0.86f, 0.86f, Offset.Zero) { mat() }
+                        scale(0.85f, 0.85f, Offset.Zero) { mat() }
                     }
                 }
                 rotate(-26f, Offset.Zero) {
@@ -187,7 +191,7 @@ fun RoutineIllustration(kind: RoutineArt, modifier: Modifier) {
 }
 
 private fun DrawScope.mat() {
-    val leftX = -34f
+    val leftX = -33f
     val rightX = 32f
     val radiusY = 17.5f
     val capRadiusX = 11.5f
@@ -205,47 +209,90 @@ private fun DrawScope.mat() {
         }
     }
 
-    // Crisp outer silhouette and main rolled body
+    // Crisp outer silhouette and straight parallel cylinder body
     drawPath(cylinderPath(2.8f), PlateOutline)
     drawPath(
         cylinderPath(0f),
         Brush.verticalGradient(listOf(MatTop, MatMid, MatShadow), -radiusY, radiusY),
     )
 
-    // Top ridge specular highlight
+    // Straight top ridge specular highlight
     drawLine(
         MatHighlight,
-        Offset(-34f, -10.5f),
-        Offset(20f, -10.5f),
-        strokeWidth = 2.8f,
+        Offset(leftX - 1f, -11f),
+        Offset(rightX - capRadiusX - 2f, -11f),
+        strokeWidth = 2.6f,
         cap = StrokeCap.Round,
     )
 
-    // Two curved dark-pine carrying strap bands
-    for (strapX in listOf(-20f, 7f)) {
-        val halfWidth = 3.5f
-        val bulge = 4.4f
+    // Straight parallel outer rolled-sheet seam along the lower front
+    val seamY = 10.5f
+    val seamInset = capRadiusX * sqrt(1f - (seamY / radiusY) * (seamY / radiusY))
+    val seamStartX = leftX - seamInset + 1.5f
+    val seamEndX = rightX - seamInset + 0.5f
+    drawLine(
+        MatHighlight,
+        Offset(seamStartX, seamY - 1.8f),
+        Offset(seamEndX, seamY - 1.8f),
+        strokeWidth = 1.8f,
+        cap = StrokeCap.Round,
+    )
+    drawLine(
+        PlateOutline,
+        Offset(seamStartX - 1f, seamY),
+        Offset(seamEndX + 1f, seamY),
+        strokeWidth = 2.4f,
+        cap = StrokeCap.Round,
+    )
+
+    // Two parallel orange straps curving convex-left to match the cylinder perspective
+    val strapHalfWidth = 3.8f
+    val strapRadiusY = radiusY + 1.4f
+    val strapRadiusX = capRadiusX + 0.6f
+    for (strapX in listOf(-15f, 16f)) {
+        val leftCenterX = strapX - strapHalfWidth
+        val rightCenterX = strapX + strapHalfWidth
         val band = Path().apply {
-            moveTo(strapX - halfWidth, -radiusY - 1f)
-            quadraticTo(strapX - halfWidth + bulge, 0f, strapX - halfWidth, radiusY + 1f)
-            lineTo(strapX + halfWidth, radiusY + 1f)
-            quadraticTo(strapX + halfWidth + bulge, 0f, strapX + halfWidth, -radiusY - 1f)
+            arcTo(
+                Rect(leftCenterX - strapRadiusX, -strapRadiusY, leftCenterX + strapRadiusX, strapRadiusY),
+                startAngleDegrees = -90f,
+                sweepAngleDegrees = -180f,
+                forceMoveTo = true,
+            )
+            lineTo(rightCenterX, strapRadiusY)
+            arcTo(
+                Rect(rightCenterX - strapRadiusX, -strapRadiusY, rightCenterX + strapRadiusX, strapRadiusY),
+                startAngleDegrees = 90f,
+                sweepAngleDegrees = 180f,
+                forceMoveTo = false,
+            )
             close()
         }
-        drawPath(band, PlateOutline)
+        drawPath(
+            band,
+            Brush.verticalGradient(listOf(BandLight, BandMid), -strapRadiusY, strapRadiusY),
+        )
 
+        val sheenCenterX = leftCenterX + 1.8f
+        val sheenRx = strapRadiusX - 0.5f
+        val sheenRy = strapRadiusY - 2.6f
         val sheen = Path().apply {
-            moveTo(strapX - 0.8f, -radiusY + 2f)
-            quadraticTo(strapX - 0.8f + bulge, 0f, strapX - 0.8f, radiusY - 2f)
+            arcTo(
+                Rect(sheenCenterX - sheenRx, -sheenRy, sheenCenterX + sheenRx, sheenRy),
+                startAngleDegrees = -105f,
+                sweepAngleDegrees = -150f,
+                forceMoveTo = true,
+            )
         }
-        drawPath(sheen, HandleGripLight, style = Stroke(width = 2.4f, cap = StrokeCap.Round))
+        drawPath(sheen, MatStrapHighlight, style = Stroke(width = 1.5f, cap = StrokeCap.Round))
+        drawPath(
+            band,
+            PlateOutline,
+            style = Stroke(width = 2.6f, cap = StrokeCap.Round, join = StrokeJoin.Round),
+        )
     }
 
-    // Connecting carry strap between the two bands
-    drawLine(PlateOutline, Offset(-18f, -3f), Offset(9f, -3f), strokeWidth = 6.2f, cap = StrokeCap.Round)
-    drawLine(HandleGripLight, Offset(-17f, -3f), Offset(8f, -3f), strokeWidth = 2.4f, cap = StrokeCap.Round)
-
-    // Rolled foam spiral end face
+    // Rolled spiral end face matching the cylinder cross-section
     val endTopLeft = Offset(rightX - capRadiusX, -radiusY)
     val endSize = Size(capRadiusX * 2f, radiusY * 2f)
     drawOval(
@@ -261,13 +308,13 @@ private fun DrawScope.mat() {
     )
 
     val spiral = Path().apply {
-        val steps = 56
-        val startAngle = PI * 0.52
-        val endAngle = startAngle - 1.45 * 2.0 * PI
+        val steps = 60
+        val startAngle = PI * 0.72
+        val endAngle = startAngle - 1.55 * 2.0 * PI
         for (i in 0..steps) {
             val t = i.toFloat() / steps
             val angle = startAngle + (endAngle - startAngle) * t
-            val r = 0.96f * (1f - 0.84f * t)
+            val r = 0.98f * (1f - 0.80f * t)
             val x = rightX + cos(angle).toFloat() * capRadiusX * r
             val y = sin(angle).toFloat() * radiusY * r
             if (i == 0) moveTo(x, y) else lineTo(x, y)
@@ -276,12 +323,18 @@ private fun DrawScope.mat() {
     drawPath(
         spiral,
         PlateOutline,
-        style = Stroke(width = 2.6f, cap = StrokeCap.Round, join = StrokeJoin.Round),
+        style = Stroke(width = 2.5f, cap = StrokeCap.Round, join = StrokeJoin.Round),
+    )
+    drawOval(
+        MatShadow,
+        topLeft = Offset(rightX - 2.5f, -4.2f),
+        size = Size(5f, 8.4f),
     )
     drawOval(
         PlateOutline,
-        topLeft = Offset(rightX - 2f, -2.8f),
-        size = Size(4f, 5.6f),
+        topLeft = Offset(rightX - 2.5f, -4.2f),
+        size = Size(5f, 8.4f),
+        style = Stroke(width = 2f),
     )
 }
 
