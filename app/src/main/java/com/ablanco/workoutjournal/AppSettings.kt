@@ -56,6 +56,7 @@ data class AppSettings(
     val language: AppLanguage = AppLanguage.En,
     val trainingDays: Set<DayOfWeek> = DEFAULT_TRAINING_DAYS,
     val reminderTimes: Set<ReminderTime> = DEFAULT_REMINDER_TIMES,
+    val intensityLevel: IntensityLevel = IntensityLevel.DEFAULT,
 ) {
     init {
         require(trainingDays.isNotEmpty()) { "At least one training day must be selected." }
@@ -122,11 +123,19 @@ internal fun decodeReminderTimes(raw: String?): Set<ReminderTime> {
     return parsed.ifEmpty { DEFAULT_REMINDER_TIMES }
 }
 
+internal fun encodeIntensityLevel(level: IntensityLevel): String = level.number.toString()
+
+internal fun decodeIntensityLevel(raw: String?): IntensityLevel {
+    val number = raw?.trim()?.toIntOrNull() ?: return IntensityLevel.DEFAULT
+    return IntensityLevel.fromNumber(number) ?: IntensityLevel.DEFAULT
+}
+
 private const val SETTINGS_PREFS_NAME = "app_settings"
 private const val KEY_LANGUAGE = "language"
 private const val KEY_TRAINING_DAYS = "training_days"
 private const val KEY_REMINDER_HOURS = "reminder_hours"
 private const val KEY_REMINDER_TIMES = "reminder_times"
+private const val KEY_INTENSITY_LEVEL = "intensity_level"
 
 internal class SharedPrefsSettingsStore(context: Context) : SettingsStore {
     private val prefs =
@@ -141,10 +150,12 @@ internal class SharedPrefsSettingsStore(context: Context) : SettingsStore {
             else -> null
         }
         val reminderTimes = decodeReminderTimes(reminderTimesRaw)
+        val intensityLevel = decodeIntensityLevel(prefs.getString(KEY_INTENSITY_LEVEL, null))
         return AppSettings(
             language = language,
             trainingDays = trainingDays,
             reminderTimes = reminderTimes,
+            intensityLevel = intensityLevel,
         )
     }
 
@@ -153,6 +164,7 @@ internal class SharedPrefsSettingsStore(context: Context) : SettingsStore {
             putString(KEY_LANGUAGE, settings.language.code)
             putString(KEY_TRAINING_DAYS, encodeTrainingDays(settings.trainingDays))
             putString(KEY_REMINDER_TIMES, encodeReminderTimes(settings.reminderTimes))
+            putString(KEY_INTENSITY_LEVEL, encodeIntensityLevel(settings.intensityLevel))
             remove(KEY_REMINDER_HOURS)
         }
     }

@@ -177,14 +177,18 @@ private fun gcd(a: Int, b: Int): Int {
     return x
 }
 
-fun generateWeeklyPlans(trainingDays: Set<DayOfWeek>): List<WeeklyPlanTemplate> {
+fun generateWeeklyPlans(
+    trainingDays: Set<DayOfWeek>,
+    intensityLevel: IntensityLevel = IntensityLevel.DEFAULT,
+): List<WeeklyPlanTemplate> {
     require(trainingDays.isNotEmpty()) { "At least one training day must be selected." }
     val sortedDays = trainingDays.sorted()
     val daysPerWeek = sortedDays.size
-    val weekCount = catalogRoutines.size / gcd(catalogRoutines.size, daysPerWeek)
+    val adaptedCatalog = catalogRoutines.map { it.withIntensity(intensityLevel) }
+    val weekCount = adaptedCatalog.size / gcd(adaptedCatalog.size, daysPerWeek)
     return List(weekCount) { weekIndex ->
         val routineByDay = sortedDays.withIndex().associate { (slotOffset, day) ->
-            day to catalogRoutines[(weekIndex * daysPerWeek + slotOffset) % catalogRoutines.size]
+            day to adaptedCatalog[(weekIndex * daysPerWeek + slotOffset) % adaptedCatalog.size]
         }
         val schedule = DayOfWeek.entries.map { day -> PlannedDay(day, routineByDay[day]) }
         WeeklyPlanTemplate(
@@ -208,8 +212,9 @@ fun weeklyPlanFor(
     date: LocalDate,
     trainingDays: Set<DayOfWeek> = DEFAULT_TRAINING_DAYS,
     epochMonday: LocalDate = DEFAULT_PLAN_EPOCH_MONDAY,
+    intensityLevel: IntensityLevel = IntensityLevel.DEFAULT,
 ): WeeklyPlanTemplate {
-    val plans = generateWeeklyPlans(trainingDays)
+    val plans = generateWeeklyPlans(trainingDays, intensityLevel)
     val weeksBetween = ChronoUnit.WEEKS.between(epochMonday, date.monday())
     val index = Math.floorMod(weeksBetween, plans.size)
     return plans[index]
@@ -218,20 +223,25 @@ fun weeklyPlanFor(
 fun weeklySchedule(
     date: LocalDate,
     trainingDays: Set<DayOfWeek> = DEFAULT_TRAINING_DAYS,
-): List<PlannedDay> = weeklyPlanFor(date, trainingDays).schedule
+    intensityLevel: IntensityLevel = IntensityLevel.DEFAULT,
+): List<PlannedDay> = weeklyPlanFor(date, trainingDays, intensityLevel = intensityLevel).schedule
 
 fun routineFor(
     date: LocalDate,
     trainingDays: Set<DayOfWeek> = DEFAULT_TRAINING_DAYS,
-): Routine? = weeklySchedule(date, trainingDays).firstOrNull { it.day == date.dayOfWeek }?.routine
+    intensityLevel: IntensityLevel = IntensityLevel.DEFAULT,
+): Routine? = weeklySchedule(date, trainingDays, intensityLevel)
+    .firstOrNull { it.day == date.dayOfWeek }?.routine
 
 fun nextPlannedDay(
     after: LocalDate,
     trainingDays: Set<DayOfWeek> = DEFAULT_TRAINING_DAYS,
+    intensityLevel: IntensityLevel = IntensityLevel.DEFAULT,
 ): PlannedDay {
     for (offset in 1L..7L) {
         val candidate = after.plusDays(offset)
-        val scheduled = weeklySchedule(candidate, trainingDays).first { it.day == candidate.dayOfWeek }
+        val scheduled = weeklySchedule(candidate, trainingDays, intensityLevel)
+            .first { it.day == candidate.dayOfWeek }
         if (scheduled.routine != null) return scheduled
     }
     error("Weekly schedule must include at least one routine")
@@ -279,6 +289,7 @@ data class WorkoutSession(
     val timer: SetTimer? = null,
     val duration: Long? = null,
     val plannedDay: String? = null,
+    val intensityRating: IntensityRating? = null,
 ) {
     val current get() = routine.setAt(sets.size)
     val performed get() = sets.count { it.reps > 0 }

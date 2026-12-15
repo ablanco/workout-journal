@@ -118,6 +118,7 @@ fun WeeklyPlan(model: JournalViewModel) {
     val strings = LocalAppStrings.current
     val language = strings.language
     val trainingDays = model.settings.trainingDays
+    val intensityLevel = model.settings.intensityLevel
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     val today by produceState(LocalDate.now(), lifecycle) {
         lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
@@ -128,7 +129,7 @@ fun WeeklyPlan(model: JournalViewModel) {
         }
     }
     val monday = today.monday()
-    val plan = weeklyPlanFor(today, trainingDays)
+    val plan = weeklyPlanFor(today, trainingDays, intensityLevel = intensityLevel)
     val plannedTrainingDays = plan.schedule.filter { it.routine != null }
     val todayPlanned = plan.schedule.first { it.day == today.dayOfWeek }
     val todayRoutine = todayPlanned.routine
@@ -200,7 +201,7 @@ fun WeeklyPlan(model: JournalViewModel) {
                 onOpenGuide = model::openGuide,
             )
         } else {
-            RestDayCard(today = today, trainingDays = trainingDays)
+            RestDayCard(today = today, trainingDays = trainingDays, intensityLevel = intensityLevel)
         }
         Spacer(Modifier.height(22.dp))
         Box(Modifier.semantics(mergeDescendants = true) { heading() }) {
@@ -257,10 +258,14 @@ private fun WeeklyProgressCard(
 }
 
 @Composable
-private fun RestDayCard(today: LocalDate, trainingDays: Set<DayOfWeek>) {
+private fun RestDayCard(
+    today: LocalDate,
+    trainingDays: Set<DayOfWeek>,
+    intensityLevel: IntensityLevel,
+) {
     val strings = LocalAppStrings.current
     val language = strings.language
-    val next = nextPlannedDay(today, trainingDays)
+    val next = nextPlannedDay(today, trainingDays, intensityLevel)
     val nextRoutine = checkNotNull(next.routine)
     Column(Modifier.fillMaxWidth().clip(CardShape).background(Color.White)) {
         Column(

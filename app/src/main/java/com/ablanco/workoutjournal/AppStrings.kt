@@ -107,6 +107,14 @@ sealed interface AppStrings {
     val chartPartialOnlyNote: String
     val chartPreviousSession: String
     val chartNextSession: String
+    val intensityPromptTitle: String
+    val intensityPromptSubtitle: String
+    val intensitySaveRating: String
+    val intensitySkipRating: String
+    val settingsIntensityTitle: String
+    val settingsIntensitySubtitle: String
+    val settingsIntensityReset: String
+    val settingsIntensityActiveSessionNote: String
 
     fun weekOfCycle(weekNumber: Int, totalWeeks: Int): String
     fun weeklyProgressLabel(completed: Int, total: Int): String
@@ -124,6 +132,7 @@ sealed interface AppStrings {
     fun repsCount(reps: Long): String = "$reps reps"
     fun summaryStats(performed: Int, total: Int, reps: Long): String
     fun setPrescription(number: Int, total: Int, target: Int): String
+    fun exercisePrescription(sets: Int, target: Int): String
     fun savePartialDialogBody(performed: Int, total: Int): String
     fun workoutElapsed(clock: String): String
     fun planWeek(week: String): String = "Plan  ·  $week"
@@ -142,6 +151,14 @@ sealed interface AppStrings {
     fun chartPointSummary(dateTime: String, duration: String, reps: Long): String =
         "$dateTime, $duration, ${repsCount(reps)}"
     fun chartAccessibilityDescription(routineName: String, count: Int): String
+    fun intensityRatingLabel(rating: IntensityRating): String
+    fun intensityRatingEffect(current: IntensityLevel, rating: IntensityRating): String
+    fun intensityRatingPreview(current: IntensityLevel, rating: IntensityRating): String
+    fun intensityRecordedLabel(rating: IntensityRating): String
+    fun intensityLevelName(level: IntensityLevel): String
+    fun intensityLevelReadout(level: IntensityLevel): String
+    fun intensityPrescriptionSummary(level: IntensityLevel): String
+    fun intensityExampleTargets(level: IntensityLevel): String
 }
 
 private object EnglishStrings : AppStrings {
@@ -242,6 +259,14 @@ private object EnglishStrings : AppStrings {
     override val chartPartialOnlyNote = "Partial sessions for this routine remain visible in your history below."
     override val chartPreviousSession = "Previous session"
     override val chartNextSession = "Next session"
+    override val intensityPromptTitle = "How tiring was this workout?"
+    override val intensityPromptSubtitle = "Optional. Your rating adjusts the sets and repetitions of future workouts."
+    override val intensitySaveRating = "Save rating"
+    override val intensitySkipRating = "Skip"
+    override val settingsIntensityTitle = "Intensity level"
+    override val settingsIntensitySubtitle = "Applies to all routines immediately. Future ratings keep adjusting from the active level."
+    override val settingsIntensityReset = "Reset to default (Level ${IntensityLevel.DEFAULT.number})"
+    override val settingsIntensityActiveSessionNote = "Changes apply to future workouts; your in-progress workout keeps its current targets."
 
     override fun weekOfCycle(weekNumber: Int, totalWeeks: Int) = "Week $weekNumber of $totalWeeks"
 
@@ -269,6 +294,8 @@ private object EnglishStrings : AppStrings {
         "$performed of $total sets performed  ·  $reps reps"
     override fun setPrescription(number: Int, total: Int, target: Int) =
         "Set $number of $total  ·  Target $target reps"
+    override fun exercisePrescription(sets: Int, target: Int) =
+        "${setsCount(sets)}  ·  Target $target reps"
     override fun savePartialDialogBody(performed: Int, total: Int) =
         "You performed $performed of $total sets. This workout won’t count toward the weekly plan."
     override fun workoutElapsed(clock: String) = "Workout  ·  $clock"
@@ -295,6 +322,66 @@ private object EnglishStrings : AppStrings {
     override fun chartSessionPosition(current: Int, total: Int) = "Session $current of $total"
     override fun chartAccessibilityDescription(routineName: String, count: Int) =
         "Duration chart for $routineName with ${chartCompletedSessionsCount(count)}"
+
+    override fun intensityRatingLabel(rating: IntensityRating) = when (rating) {
+        IntensityRating.VeryEasy -> "Very easy"
+        IntensityRating.Easy -> "Easy"
+        IntensityRating.Moderate -> "Moderate"
+        IntensityRating.Hard -> "Hard"
+        IntensityRating.Exhausting -> "Exhausting"
+    }
+
+    override fun intensityRatingEffect(current: IntensityLevel, rating: IntensityRating): String {
+        val next = adjustIntensityLevel(current, rating)
+        return when {
+            next.number > current.number -> "Raises next targets"
+            next.number < current.number -> "Lowers next targets"
+            rating.levelStep > 0 -> "Already at maximum"
+            rating.levelStep < 0 -> "Already at minimum"
+            else -> "Keeps current targets"
+        }
+    }
+
+    override fun intensityRatingPreview(current: IntensityLevel, rating: IntensityRating): String {
+        val next = adjustIntensityLevel(current, rating)
+        return if (next != current) {
+            "Next workouts: ${intensityLevelReadout(next)}"
+        } else {
+            "Next workouts stay at ${intensityLevelReadout(current)}"
+        }
+    }
+
+    override fun intensityRecordedLabel(rating: IntensityRating) =
+        "Intensity: ${intensityRatingLabel(rating)}"
+
+    override fun intensityLevelName(level: IntensityLevel) = when (level) {
+        IntensityLevel.Level1 -> "Very light"
+        IntensityLevel.Level2 -> "Light"
+        IntensityLevel.Level3 -> "Mild"
+        IntensityLevel.Level4 -> "Standard"
+        IntensityLevel.Level5 -> "Challenging"
+        IntensityLevel.Level6 -> "Intense"
+        IntensityLevel.Level7 -> "Maximum"
+    }
+
+    override fun intensityLevelReadout(level: IntensityLevel) =
+        "Level ${level.number} of ${IntensityLevel.entries.size} — ${intensityLevelName(level)}"
+
+    override fun intensityPrescriptionSummary(level: IntensityLevel): String {
+        val repText = when {
+            level.repDelta < 0 -> "−${-level.repDelta} reps from base"
+            level.repDelta > 0 -> "+${level.repDelta} reps from base"
+            else -> "Standard reps"
+        }
+        return "${level.setsPerExercise} sets per exercise  ·  $repText"
+    }
+
+    override fun intensityExampleTargets(level: IntensityLevel): String {
+        val samples = listOf(8, 10, 12)
+            .map { (it + level.repDelta).coerceAtLeast(1) }
+            .joinToString(" / ")
+        return "${level.setsPerExercise * 3} sets per routine  ·  Example targets: $samples reps"
+    }
 }
 
 private object SpanishStrings : AppStrings {
@@ -395,6 +482,14 @@ private object SpanishStrings : AppStrings {
     override val chartPartialOnlyNote = "Las sesiones parciales de esta rutina siguen visibles en tu historial abajo."
     override val chartPreviousSession = "Sesión anterior"
     override val chartNextSession = "Sesión siguiente"
+    override val intensityPromptTitle = "¿Qué tan agotador fue este entrenamiento?"
+    override val intensityPromptSubtitle = "Opcional. Tu valoración ajusta las series y repeticiones de futuros entrenamientos."
+    override val intensitySaveRating = "Guardar valoración"
+    override val intensitySkipRating = "Omitir"
+    override val settingsIntensityTitle = "Nivel de intensidad"
+    override val settingsIntensitySubtitle = "Se aplica a todas las rutinas al instante. Las próximas valoraciones seguirán ajustando desde el nivel activo."
+    override val settingsIntensityReset = "Restablecer predeterminado (Nivel ${IntensityLevel.DEFAULT.number})"
+    override val settingsIntensityActiveSessionNote = "Los cambios se aplican a futuros entrenamientos; tu entrenamiento en curso mantiene sus objetivos actuales."
 
     override fun weekOfCycle(weekNumber: Int, totalWeeks: Int) = "Semana $weekNumber de $totalWeeks"
 
@@ -423,6 +518,8 @@ private object SpanishStrings : AppStrings {
         "$performed de $total series completadas  ·  $reps reps"
     override fun setPrescription(number: Int, total: Int, target: Int) =
         "Serie $number de $total  ·  Objetivo $target reps"
+    override fun exercisePrescription(sets: Int, target: Int) =
+        "${setsCount(sets)}  ·  Objetivo $target reps"
     override fun savePartialDialogBody(performed: Int, total: Int) =
         "Has completado $performed de $total series. Este entrenamiento no contará para el plan semanal."
     override fun workoutElapsed(clock: String) = "Entrenamiento  ·  $clock"
@@ -449,6 +546,66 @@ private object SpanishStrings : AppStrings {
     override fun chartSessionPosition(current: Int, total: Int) = "Sesión $current de $total"
     override fun chartAccessibilityDescription(routineName: String, count: Int) =
         "Gráfico de duración de $routineName con ${chartCompletedSessionsCount(count)}"
+
+    override fun intensityRatingLabel(rating: IntensityRating) = when (rating) {
+        IntensityRating.VeryEasy -> "Muy fácil"
+        IntensityRating.Easy -> "Fácil"
+        IntensityRating.Moderate -> "Moderado"
+        IntensityRating.Hard -> "Difícil"
+        IntensityRating.Exhausting -> "Agotador"
+    }
+
+    override fun intensityRatingEffect(current: IntensityLevel, rating: IntensityRating): String {
+        val next = adjustIntensityLevel(current, rating)
+        return when {
+            next.number > current.number -> "Sube los próximos objetivos"
+            next.number < current.number -> "Baja los próximos objetivos"
+            rating.levelStep > 0 -> "Ya está al máximo"
+            rating.levelStep < 0 -> "Ya está al mínimo"
+            else -> "Mantiene los objetivos actuales"
+        }
+    }
+
+    override fun intensityRatingPreview(current: IntensityLevel, rating: IntensityRating): String {
+        val next = adjustIntensityLevel(current, rating)
+        return if (next != current) {
+            "Próximos entrenamientos: ${intensityLevelReadout(next)}"
+        } else {
+            "Los próximos entrenamientos siguen en ${intensityLevelReadout(current)}"
+        }
+    }
+
+    override fun intensityRecordedLabel(rating: IntensityRating) =
+        "Intensidad: ${intensityRatingLabel(rating)}"
+
+    override fun intensityLevelName(level: IntensityLevel) = when (level) {
+        IntensityLevel.Level1 -> "Muy suave"
+        IntensityLevel.Level2 -> "Suave"
+        IntensityLevel.Level3 -> "Ligero"
+        IntensityLevel.Level4 -> "Estándar"
+        IntensityLevel.Level5 -> "Exigente"
+        IntensityLevel.Level6 -> "Intenso"
+        IntensityLevel.Level7 -> "Máximo"
+    }
+
+    override fun intensityLevelReadout(level: IntensityLevel) =
+        "Nivel ${level.number} de ${IntensityLevel.entries.size} — ${intensityLevelName(level)}"
+
+    override fun intensityPrescriptionSummary(level: IntensityLevel): String {
+        val repText = when {
+            level.repDelta < 0 -> "−${-level.repDelta} reps respecto a la base"
+            level.repDelta > 0 -> "+${level.repDelta} reps respecto a la base"
+            else -> "Reps estándar"
+        }
+        return "${level.setsPerExercise} series por ejercicio  ·  $repText"
+    }
+
+    override fun intensityExampleTargets(level: IntensityLevel): String {
+        val samples = listOf(8, 10, 12)
+            .map { (it + level.repDelta).coerceAtLeast(1) }
+            .joinToString(" / ")
+        return "${level.setsPerExercise * 3} series por rutina  ·  Objetivos de ejemplo: $samples reps"
+    }
 }
 
 fun appStrings(language: AppLanguage): AppStrings = when (language) {

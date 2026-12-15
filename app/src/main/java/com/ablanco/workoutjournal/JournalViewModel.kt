@@ -25,7 +25,7 @@ import kotlinx.coroutines.launch
 class JournalApp : Application() {
     val database by lazy {
         Room.databaseBuilder(this, JournalDatabase::class.java, "journal.db")
-            .addMigrations(MIGRATION_1_2)
+            .addMigrations(MIGRATION_1_2, MIGRATION_2_3)
             .build()
     }
     val settingsStore: SettingsStore by lazy { SharedPrefsSettingsStore(this) }
@@ -59,6 +59,11 @@ class JournalViewModel internal constructor(
         private set
     var guide by mutableStateOf(savedState.get<String>(GUIDE_STATE_KEY)?.let(::exerciseGuide))
         private set
+    private var pendingRatingSessionId by mutableStateOf(savedState.get<Long>(PENDING_RATING_SESSION_KEY))
+    val pendingRatingSession: WorkoutSession?
+        get() = pendingRatingSessionId?.let { id ->
+            history.firstOrNull { it.id == id && it.intensityRating == null }
+        }
     var settings by mutableStateOf(settingsStore.load())
         private set
     var loaded by mutableStateOf(false)
@@ -82,7 +87,16 @@ class JournalViewModel internal constructor(
         val sessions = dao.sessions()
         active = sessions.firstOrNull { it.duration == null }
         history = sessions.filter { it.duration != null }
-        screen = if (active == null) Screen.Plan else Screen.Workout
+        val pending = pendingRatingSessionId?.let { id ->
+            history.firstOrNull { it.id == id && it.intensityRating == null }
+        }
+        if (active == null && pending != null) {
+            selected = pending
+            screen = Screen.Details
+        } else {
+            updatePendingRating(null)
+            screen = if (active == null) Screen.Plan else Screen.Workout
+        }
         loaded = true
     }
 
@@ -128,6 +142,14 @@ class JournalViewModel internal constructor(
         setReminderTimes(settings.reminderTimes - time)
     }
 
+    fun setIntensityLevel(level: IntensityLevel) {
+        updateSettings { it.copy(intensityLevel = level) }
+    }
+
+    fun resetIntensityLevel() {
+        setIntensityLevel(IntensityLevel.DEFAULT)
+    }
+
     private fun updateGuide(next: ExerciseGuide?) {
         guide = next
         if (next == null) {
@@ -137,9 +159,19 @@ class JournalViewModel internal constructor(
         }
     }
 
+    private fun updatePendingRating(sessionId: Long?) {
+        pendingRatingSessionId = sessionId
+        if (sessionId == null) {
+            savedState.remove<Long>(PENDING_RATING_SESSION_KEY)
+        } else {
+            savedState[PENDING_RATING_SESSION_KEY] = sessionId
+        }
+    }
+
     fun navigate(destination: Screen) {
         if (!busy) {
             updateGuide(null)
+            updatePendingRating(null)
             screen = destination
         }
     }
@@ -155,6 +187,7 @@ class JournalViewModel internal constructor(
 
     fun showDetails(session: WorkoutSession) {
         if (busy) return
+        updatePendingRating(null)
         openDetails(session)
     }
 
@@ -181,11 +214,12 @@ class JournalViewModel internal constructor(
             }
             return
         }
-        if (routineFor(today, settings.trainingDays)?.id != routine.id) return
+        val scheduled = routineFor(today, settings.trainingDays, settings.intensityLevel)
+        if (scheduled?.id != routine.id) return
         save(
             null,
             WorkoutSession(
-                routine = routine,
+                routine = scheduled,
                 monday = monday.toString(),
                 startedAt = started.wallMillis,
                 startedElapsed = started.elapsedMillis,
@@ -200,11 +234,42 @@ class JournalViewModel internal constructor(
         save(session, session.confirm(reps, weightKg))
     fun finish(session: WorkoutSession) = save(session, session.finish(now().elapsedMillis))
 
+    fun rateSession(sessionId: Long, rating: IntensityRating) {
+        if (busy) return
+        val target = history.firstOrNull { it.id == sessionId && it.intensityRating == null } ?: return
+        runOperation {
+            val updated = dao.recordIntensityRating(target.id, rating)
+            if (updated > 0) {
+                val rated = target.copy(intensityRating = rating)
+                history = history.map { if (it.id == target.id) rated else it }
+                if (selected?.id == target.id) {
+                    selected = rated
+                }
+                updateSettings { current ->
+                    current.copy(intensityLevel = adjustIntensityLevel(current.intensityLevel, rating))
+                }
+                if (pendingRatingSessionId == target.id) {
+                    updatePendingRating(null)
+                }
+            } else {
+                loadSessions()
+            }
+        }
+    }
+
+    fun skipRating() {
+        if (busy) return
+        updatePendingRating(null)
+    }
+
     fun deleteHistorySession(session: WorkoutSession) {
         if (busy || session.duration == null) return
         runOperation {
             dao.deleteHistorySession(session.id)
             history = history.filterNot { it.id == session.id }
+            if (pendingRatingSessionId == session.id) {
+                updatePendingRating(null)
+            }
             if (selected?.id == session.id) {
                 selected = null
                 if (screen == Screen.Details) {
@@ -220,6 +285,7 @@ class JournalViewModel internal constructor(
         when {
             saved == null -> loadSessions()
             saved.duration == null -> {
+                updatePendingRating(null)
                 active = saved
                 screen = Screen.Workout
             }
@@ -227,6 +293,7 @@ class JournalViewModel internal constructor(
                 active = null
                 history = listOf(saved) + history
                 openDetails(saved)
+                updatePendingRating(saved.id)
             }
         }
     }
@@ -255,6 +322,7 @@ class JournalViewModel internal constructor(
 
     companion object {
         internal const val GUIDE_STATE_KEY = "open_guide_exercise"
+        internal const val PENDING_RATING_SESSION_KEY = "pending_rating_session_id"
 
         val Factory: ViewModelProvider.Factory = viewModelFactory {
             initializer {

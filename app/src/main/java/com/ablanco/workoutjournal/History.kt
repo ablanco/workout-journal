@@ -113,6 +113,13 @@ fun History(
                         Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null)
                     }
                     Box(Modifier.padding(end = 10.dp)) { Result(session) }
+                    session.intensityRating?.let { rating ->
+                        Spacer(Modifier.height(10.dp))
+                        IntensityRatingBadge(
+                            rating = rating,
+                            label = strings.intensityRatingLabel(rating),
+                        )
+                    }
                 }
             }
         }
@@ -192,13 +199,20 @@ fun SessionDetails(
             Spacer(Modifier.height(14.dp))
             Text(strings.setsPerformed(session.performed, session.routine.totalSets))
             Text(strings.planWeek(weekLabel(LocalDate.parse(session.monday), language)), color = Muted)
+            session.intensityRating?.let { rating ->
+                Spacer(Modifier.height(12.dp))
+                IntensityRatingBadge(
+                    rating = rating,
+                    label = strings.intensityRecordedLabel(rating),
+                )
+            }
         }
         Spacer(Modifier.height(24.dp))
         SectionTitle(strings.loggedSets)
         if (session.sets.isEmpty()) {
             Text(strings.noSetsRecorded, Modifier.padding(vertical = 16.dp), color = Muted)
         } else {
-            SetList(session, zone)
+            SetList(session, zone, showPrescription = true)
         }
     }
 
@@ -246,13 +260,27 @@ private fun DeleteSessionDialog(
 fun SetList(
     session: WorkoutSession,
     zone: ZoneId = ZoneId.systemDefault(),
+    showPrescription: Boolean = false,
 ) {
     val strings = LocalAppStrings.current
     val language = strings.language
     session.sets.groupBy { it.exercise }.forEach { (name, exerciseSets) ->
         val dumbbellLoad = session.routine.dumbbellLoadFor(name)
+        val prescribedExercise = if (showPrescription) {
+            session.routine.exercises.firstOrNull { it.name.equals(name, ignoreCase = true) }
+        } else {
+            null
+        }
         Column(Modifier.fillMaxWidth().padding(top = 12.dp).background(Color.White, CardShape).padding(18.dp)) {
             Text(localizedExerciseName(name, language), fontWeight = FontWeight.Bold, fontSize = 17.sp)
+            if (prescribedExercise != null) {
+                Text(
+                    strings.exercisePrescription(prescribedExercise.sets, prescribedExercise.target),
+                    Modifier.padding(top = 2.dp),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = Muted,
+                )
+            }
             exerciseSets.forEach { set ->
                 val weightDisplay = setWeightDisplay(set, dumbbellLoad, strings)
                 HorizontalDivider(Modifier.padding(vertical = 12.dp))

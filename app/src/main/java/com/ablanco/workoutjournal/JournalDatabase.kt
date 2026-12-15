@@ -21,6 +21,8 @@ class SessionConverters {
     @TypeConverter fun readSets(value: String) = Json.decodeFromString<List<LoggedSet>>(value)
     @TypeConverter fun timerJson(value: SetTimer) = Json.encodeToString(value)
     @TypeConverter fun readTimer(value: String) = Json.decodeFromString<SetTimer>(value)
+    @TypeConverter fun intensityRatingText(value: IntensityRating): String = value.name
+    @TypeConverter fun readIntensityRating(value: String): IntensityRating? = IntensityRating.fromStorageName(value)
 }
 
 @Dao
@@ -40,6 +42,9 @@ abstract class SessionDao {
     @Query("DELETE FROM sessions WHERE id = :id AND duration IS NOT NULL")
     abstract suspend fun deleteHistorySession(id: Long): Int
 
+    @Query("UPDATE sessions SET intensityRating = :rating WHERE id = :id AND duration IS NOT NULL AND intensityRating IS NULL")
+    abstract suspend fun recordIntensityRating(id: Long, rating: IntensityRating): Int
+
     // Serialize starts and reject stale taps. Weekly credit is derived from the finished row.
     @Transaction
     open suspend fun save(previous: WorkoutSession?, next: WorkoutSession): WorkoutSession? {
@@ -56,7 +61,13 @@ val MIGRATION_1_2 = object : Migration(1, 2) {
     }
 }
 
-@Database(entities = [WorkoutSession::class], version = 2)
+val MIGRATION_2_3 = object : Migration(2, 3) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL("ALTER TABLE sessions ADD COLUMN intensityRating TEXT")
+    }
+}
+
+@Database(entities = [WorkoutSession::class], version = 3)
 @TypeConverters(SessionConverters::class)
 abstract class JournalDatabase : RoomDatabase() {
     abstract fun sessions(): SessionDao

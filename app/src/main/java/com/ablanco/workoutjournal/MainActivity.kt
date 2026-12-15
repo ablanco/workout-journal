@@ -143,10 +143,12 @@ private fun Journal(
     val language = strings.language
     val screen = model.screen
     val guide = model.guide
+    val pendingRating = model.pendingRatingSession
     val stateHolder = rememberSaveableStateHolder()
-    BackHandler(guide != null || screen != Screen.Plan) {
+    BackHandler(guide != null || pendingRating != null || screen != Screen.Plan) {
         when {
             guide != null -> model.closeGuide()
+            pendingRating != null -> model.skipRating()
             screen == Screen.Details -> model.navigate(Screen.History)
             else -> model.navigate(Screen.Plan)
         }
@@ -156,6 +158,7 @@ private fun Journal(
             if (
                 model.loaded &&
                 guide == null &&
+                pendingRating == null &&
                 (screen == Screen.Plan || screen == Screen.History || screen == Screen.Settings)
             ) {
                 NavigationBar(containerColor = Color.White) {
@@ -192,6 +195,14 @@ private fun Journal(
                     if (guide != null) {
                         val backLabel = guideBackLabel(screen, model.active != null, language)
                         ExerciseGuideScreen(guide, backLabel, model::closeGuide)
+                    } else if (pendingRating != null) {
+                        IntensityRatingScreen(
+                            session = pendingRating,
+                            currentLevel = model.settings.intensityLevel,
+                            busy = model.busy,
+                            onSave = { rating -> model.rateSession(pendingRating.id, rating) },
+                            onSkip = model::skipRating,
+                        )
                     } else {
                         when (screen) {
                             Screen.Plan -> stateHolder.SaveableStateProvider(Screen.Plan) {

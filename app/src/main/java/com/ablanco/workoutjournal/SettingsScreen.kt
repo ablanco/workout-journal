@@ -82,6 +82,13 @@ fun SettingsScreen(
             },
         )
 
+        IntensityLevelCard(
+            level = settings.intensityLevel,
+            hasActiveSession = model.active != null,
+            onSelectLevel = model::setIntensityLevel,
+            onResetDefault = model::resetIntensityLevel,
+        )
+
         ReminderTimesCard(
             selectedTimes = settings.reminderTimes,
             notificationsEnabled = notificationsEnabled,
@@ -227,6 +234,120 @@ private fun TrainingDaysCard(
             Spacer(Modifier.height(10.dp))
             Text(
                 strings.settingsMinOneDayHint,
+                style = MaterialTheme.typography.bodyMedium,
+                color = Muted,
+            )
+        }
+    }
+}
+
+@Composable
+private fun IntensityLevelCard(
+    level: IntensityLevel,
+    hasActiveSession: Boolean,
+    onSelectLevel: (IntensityLevel) -> Unit,
+    onResetDefault: () -> Unit,
+) {
+    val strings = LocalAppStrings.current
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .background(Color.White, CardShape)
+            .padding(20.dp),
+    ) {
+        Box(Modifier.semantics(mergeDescendants = true) { heading() }) {
+            SectionTitle(strings.settingsIntensityTitle)
+        }
+        Text(
+            strings.settingsIntensitySubtitle,
+            Modifier.padding(top = 6.dp, bottom = 14.dp),
+            style = MaterialTheme.typography.bodyMedium,
+            color = Muted,
+        )
+        Surface(
+            shape = RoundedCornerShape(16.dp),
+            color = Paper,
+            border = BorderStroke(1.dp, Line),
+            modifier = Modifier
+                .fillMaxWidth()
+                .semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Polite },
+        ) {
+            Column(Modifier.padding(horizontal = 16.dp, vertical = 14.dp)) {
+                Text(
+                    strings.intensityLevelReadout(level),
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold,
+                    color = Pine,
+                )
+                Spacer(Modifier.height(6.dp))
+                Text(
+                    strings.intensityPrescriptionSummary(level),
+                    style = MaterialTheme.typography.bodyMedium,
+                    fontWeight = FontWeight.Medium,
+                    color = Ink,
+                )
+                Text(
+                    strings.intensityExampleTargets(level),
+                    Modifier.padding(top = 2.dp),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = Muted,
+                )
+            }
+        }
+        Spacer(Modifier.height(14.dp))
+        FlowRow(
+            modifier = Modifier.fillMaxWidth().selectableGroup(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            IntensityLevel.entries.forEach { option ->
+                val isSelected = option == level
+                val shape = RoundedCornerShape(14.dp)
+                Surface(
+                    shape = shape,
+                    color = if (isSelected) Pine else Paper,
+                    border = BorderStroke(1.dp, if (isSelected) Pine else Line),
+                    modifier = Modifier
+                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                        .clip(shape)
+                        .selectable(
+                            selected = isSelected,
+                            role = Role.RadioButton,
+                            onClick = { onSelectLevel(option) },
+                        )
+                        .semantics { contentDescription = strings.intensityLevelReadout(option) },
+                ) {
+                    Box(
+                        Modifier.padding(horizontal = 12.dp, vertical = 12.dp),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text(
+                            option.number.toString(),
+                            color = if (isSelected) Color.White else Ink,
+                            fontWeight = FontWeight.Bold,
+                        )
+                    }
+                }
+            }
+        }
+        Spacer(Modifier.height(14.dp))
+        OutlinedButton(
+            onClick = onResetDefault,
+            enabled = !level.isDefault,
+            modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
+            shape = RoundedCornerShape(16.dp),
+            border = BorderStroke(1.dp, if (level.isDefault) Line else Pine),
+            colors = ButtonDefaults.outlinedButtonColors(
+                containerColor = Color.White,
+                contentColor = Pine,
+            ),
+        ) {
+            Text(strings.settingsIntensityReset, fontWeight = FontWeight.SemiBold)
+        }
+        if (hasActiveSession) {
+            Spacer(Modifier.height(10.dp))
+            Text(
+                strings.settingsIntensityActiveSessionNote,
                 style = MaterialTheme.typography.bodyMedium,
                 color = Muted,
             )

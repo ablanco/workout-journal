@@ -29,3 +29,11 @@ A saved **Workout Session** in which the user performed fewer than all prescribe
 **Set**
 
 A group of consecutive repetitions of one exercise. A positive repetition count makes a **Set** performed, and a zero count makes it skipped.
+
+**Intensity Level**
+
+A single app-wide level (1 to 7, default 4) that sets the prescribed **Sets** and target repetitions of every **Routine**. It adjusts gradually from post-workout **Intensity Ratings** and can be changed or reset in Settings without affecting an active **Workout Session** or past history snapshots.
+
+**Intensity Rating**
+
+Optional post-workout feedback recorded once per finished **Workout Session** (completed or **Partial Session**) on a five-point scale from very easy to exhausting. Saving a rating nudges the shared **Intensity Level** up, down, or leaves it unchanged; skipping it makes no change.
