@@ -7,10 +7,60 @@ import java.time.LocalDate
 import java.time.format.TextStyle
 import java.time.temporal.ChronoUnit
 import java.time.temporal.TemporalAdjusters
+import java.util.Locale
 import kotlinx.serialization.Serializable
 
+enum class DumbbellLoad {
+    None,
+    Single,
+    Pair,
+}
+
+internal fun dumbbellLoadFromEquipment(equipment: String): DumbbellLoad {
+    val normalized = equipment.trim().lowercase(Locale.ROOT)
+    return when {
+        "dumbbells" in normalized -> DumbbellLoad.Pair
+        "dumbbell" in normalized -> DumbbellLoad.Single
+        else -> DumbbellLoad.None
+    }
+}
+
+sealed interface WeightInput {
+    data object Blank : WeightInput
+    data class Valid(val kg: Double) : WeightInput
+    data object Invalid : WeightInput
+}
+
+private val WEIGHT_DECIMAL_PATTERN = Regex("""^([0-9]+(\.[0-9]+)?|\.[0-9]+)$""")
+
+fun parseWeightKg(raw: String): WeightInput {
+    val trimmed = raw.trim()
+    if (trimmed.isEmpty()) return WeightInput.Blank
+    val normalized = trimmed.replace(',', '.')
+    if (!WEIGHT_DECIMAL_PATTERN.matches(normalized)) return WeightInput.Invalid
+    val value = normalized.toDoubleOrNull() ?: return WeightInput.Invalid
+    return if (value.isFinite() && value > 0.0) WeightInput.Valid(value) else WeightInput.Invalid
+}
+
+fun isValidWeightDraft(raw: String): Boolean {
+    var separators = 0
+    for (ch in raw) {
+        when (ch) {
+            in '0'..'9' -> Unit
+            '.', ',' -> {
+                separators++
+                if (separators > 1) return false
+            }
+            else -> return false
+        }
+    }
+    return true
+}
+
 @Serializable
-data class Exercise(val name: String, val equipment: String, val sets: Int, val target: Int)
+data class Exercise(val name: String, val equipment: String, val sets: Int, val target: Int) {
+    fun dumbbellLoad(): DumbbellLoad = dumbbellLoadFromEquipment(equipment)
+}
 
 @Serializable
 data class Routine(val id: String, val name: String, val exercises: List<Exercise>) {
@@ -23,6 +73,12 @@ data class Routine(val id: String, val name: String, val exercises: List<Exercis
             offset -= exercise.sets
         }
         return null
+    }
+
+    fun dumbbellLoadFor(exerciseName: String): DumbbellLoad {
+        val matched = exercises.firstOrNull { it.name.equals(exerciseName, ignoreCase = true) }
+        if (matched != null) return matched.dumbbellLoad()
+        return exerciseGuide(exerciseName)?.equipment?.let(::dumbbellLoadFromEquipment) ?: DumbbellLoad.None
     }
 }
 
@@ -205,6 +261,7 @@ data class LoggedSet(
     val startedAt: Long,
     val duration: Long,
     val reps: Int,
+    val weightKg: Double? = null,
 ) {
     val averageSeconds get() = if (reps > 0) duration / 1000.0 / reps else null
 }
@@ -226,6 +283,12 @@ data class WorkoutSession(
     val complete get() = duration != null && performed == routine.totalSets
     val totalReps get() = sets.sumOf { it.reps.toLong() }
 
+    fun suggestedWeightKg(): Double? {
+        val activeExercise = current?.exercise ?: return null
+        if (activeExercise.dumbbellLoad() == DumbbellLoad.None) return null
+        return sets.lastOrNull { it.exercise == activeExercise.name }?.weightKg
+    }
+
     fun elapsed(now: Long) = duration ?: (now - startedElapsed).coerceAtLeast(0)
 
     fun startSet(now: Moment): WorkoutSession {
@@ -239,16 +302,23 @@ data class WorkoutSession(
         return copy(timer = running.copy(duration = running.elapsed(now)))
     }
 
-    fun confirm(reps: Int): WorkoutSession {
+    fun confirm(reps: Int, weightKg: Double? = null): WorkoutSession {
         require(reps >= 0)
+        if (weightKg != null) require(weightKg.isFinite() && weightKg > 0.0)
         val prescription = checkNotNull(current)
         val timed = checkNotNull(timer)
+        val recordedWeight = if (reps > 0 && prescription.exercise.dumbbellLoad() != DumbbellLoad.None) {
+            weightKg
+        } else {
+            null
+        }
         val logged = LoggedSet(
             prescription.exercise.name,
             prescription.number,
             timed.startedAt,
             checkNotNull(timed.duration),
             reps,
+            recordedWeight,
         )
         return copy(sets = sets + logged, timer = null)
     }

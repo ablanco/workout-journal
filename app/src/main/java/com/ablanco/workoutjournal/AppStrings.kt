@@ -1,6 +1,10 @@
 package com.ablanco.workoutjournal
 
 import androidx.compose.runtime.compositionLocalOf
+import java.math.BigDecimal
+import java.math.RoundingMode
+import java.text.DecimalFormat
+import java.text.DecimalFormatSymbols
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
@@ -57,6 +61,15 @@ sealed interface AppStrings {
     val confirmSkippedSet: String
     val confirmReps: String
     val skipSetZeroReps: String
+    val weightSingleLabel: String
+    val weightPerDumbbellLabel: String
+    val weightPerDumbbellHelper: String
+    val weightOptionalPlaceholder: String
+    val weightUnitKg: String
+    val weightInvalidError: String
+    val weightNotRecorded: String
+    val weightSingleContentDescription: String
+    val weightPerDumbbellContentDescription: String
     val noSavedWorkoutsTitle: String
     val noSavedWorkoutsBody: String
     val noSetsRecorded: String
@@ -118,6 +131,7 @@ sealed interface AppStrings {
     fun planWeek(week: String): String = "Plan  ·  $week"
     fun setSkipped(number: Int): String
     fun setReps(number: Int, reps: Int): String
+    fun weightPerDumbbell(formattedKg: String): String
     fun deleteWorkoutBody(name: String): String
     fun deleteWorkoutAction(name: String): String
     fun opensExternally(channel: String): String
@@ -182,6 +196,15 @@ private object EnglishStrings : AppStrings {
     override val confirmSkippedSet = "Confirm skipped set"
     override val confirmReps = "Confirm reps"
     override val skipSetZeroReps = "Skip set (0 reps)"
+    override val weightSingleLabel = "Dumbbell weight (kg)"
+    override val weightPerDumbbellLabel = "Weight per dumbbell (kg)"
+    override val weightPerDumbbellHelper = "Enter the weight of one dumbbell, not the pair."
+    override val weightOptionalPlaceholder = "Optional"
+    override val weightUnitKg = "kg"
+    override val weightInvalidError = "Enter a weight above 0 kg or leave blank."
+    override val weightNotRecorded = "No weight recorded"
+    override val weightSingleContentDescription = "Dumbbell weight in kilograms, optional"
+    override val weightPerDumbbellContentDescription = "Weight per dumbbell in kilograms, optional"
     override val noSavedWorkoutsTitle = "No saved workouts yet"
     override val noSavedWorkoutsBody = "Save a workout to review your sets and times here."
     override val noSetsRecorded = "No sets recorded"
@@ -253,6 +276,7 @@ private object EnglishStrings : AppStrings {
     override fun workoutElapsed(clock: String) = "Workout  ·  $clock"
     override fun setSkipped(number: Int) = "Set $number  ·  Skipped"
     override fun setReps(number: Int, reps: Int) = "Set $number  ·  $reps reps"
+    override fun weightPerDumbbell(formattedKg: String) = "$formattedKg each"
     override fun deleteWorkoutBody(name: String) = "This permanently removes $name from your history."
     override fun deleteWorkoutAction(name: String) = "Delete $name"
     override fun opensExternally(channel: String) = "$channel  ·  Opens externally"
@@ -325,6 +349,15 @@ private object SpanishStrings : AppStrings {
     override val confirmSkippedSet = "Confirmar serie omitida"
     override val confirmReps = "Confirmar repeticiones"
     override val skipSetZeroReps = "Omitir serie (0 reps)"
+    override val weightSingleLabel = "Peso de la mancuerna (kg)"
+    override val weightPerDumbbellLabel = "Peso por mancuerna (kg)"
+    override val weightPerDumbbellHelper = "Introduce el peso de una sola mancuerna, no del par."
+    override val weightOptionalPlaceholder = "Opcional"
+    override val weightUnitKg = "kg"
+    override val weightInvalidError = "Introduce un peso mayor que 0 kg o déjalo vacío."
+    override val weightNotRecorded = "Sin peso registrado"
+    override val weightSingleContentDescription = "Peso de la mancuerna en kilogramos, opcional"
+    override val weightPerDumbbellContentDescription = "Peso por mancuerna en kilogramos, opcional"
     override val noSavedWorkoutsTitle = "Aún no hay entrenamientos guardados"
     override val noSavedWorkoutsBody = "Guarda un entrenamiento para revisar aquí tus series y tiempos."
     override val noSetsRecorded = "No se registraron series"
@@ -397,6 +430,7 @@ private object SpanishStrings : AppStrings {
     override fun workoutElapsed(clock: String) = "Entrenamiento  ·  $clock"
     override fun setSkipped(number: Int) = "Serie $number  ·  Omitida"
     override fun setReps(number: Int, reps: Int) = "Serie $number  ·  $reps reps"
+    override fun weightPerDumbbell(formattedKg: String) = "$formattedKg por mancuerna"
     override fun deleteWorkoutBody(name: String) = "Esto eliminará permanentemente $name de tu historial."
     override fun deleteWorkoutAction(name: String) = "Eliminar $name"
     override fun opensExternally(channel: String) = "$channel  ·  Se abre externamente"
@@ -502,6 +536,21 @@ fun formatReminderTime(time: ReminderTime): String =
 
 fun formatSecondsPerRep(avg: Double, language: AppLanguage = AppLanguage.En): String =
     "%.2f s/rep".format(language.locale, avg)
+
+fun formatWeightInput(weightKg: Double, language: AppLanguage = AppLanguage.En): String {
+    require(weightKg.isFinite() && weightKg > 0.0)
+    val symbols = DecimalFormatSymbols(language.locale)
+    val formatter = DecimalFormat("0.##", symbols).apply {
+        roundingMode = RoundingMode.HALF_UP
+    }
+    val formatted = formatter.format(weightKg)
+    if (formatted != "0") return formatted
+    val exact = BigDecimal.valueOf(weightKg).stripTrailingZeros().toPlainString()
+    return exact.replace('.', symbols.decimalSeparator)
+}
+
+fun formatWeightKg(weightKg: Double, language: AppLanguage = AppLanguage.En): String =
+    "${formatWeightInput(weightKg, language)} ${appStrings(language).weightUnitKg}"
 
 enum class TimestampStyle {
     HistoryCard,

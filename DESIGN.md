@@ -17,11 +17,11 @@ Workout Journal is a native Android app for following a weekly exercise plan at 
 
 ## Workout tracking and history
 
-- During a session, the app shows the current exercise, set, and target repetitions. The user taps Start and Finish to time each set and confirms the actual number of repetitions completed.
+- During a session, the app shows the current exercise, set, and target repetitions. The user taps Start and Finish to time each set and confirms the actual number of repetitions completed. For exercises that use dumbbells, set confirmation also offers an optional weight input in kilograms (`kg`); two-dumbbell exercises explicitly ask for the weight of one dumbbell rather than the combined pair, and subsequent sets of the same exercise pre-fill the previous set's weight while letting the user edit or clear it. Leaving weight blank keeps timing, repetition confirmation, and weekly plan credit working identically.
 - The app keeps one active session. Within the same device boot, the user can return after backgrounding or an app restart with the saved sets and elapsed time intact.
 - A set with zero confirmed repetitions is skipped. Any positive repetition count counts as a performed set. The user can save a session with skipped sets or end the workout early. Both cases produce a partial session in history and leave the planned routine's existing status intact.
-- Each session records the routine, the date and time it took place, and the total elapsed time from start to finish. Each set records the exercise, set number, start time, completed repetitions, and elapsed time.
-- The history lets the user revisit past sessions, inspect their timings and repetition counts by exercise and set, and delete saved sessions (with confirmation).
+- Each session records the routine, the date and time it took place, and the total elapsed time from start to finish. Each set records the exercise, set number, start time, completed repetitions, elapsed time, and—for performed dumbbell sets when entered—the load in kilograms (`weightKg: Double? = null` in the serialized set JSON, omitted for skipped sets and non-dumbbell exercises). Because `weightKg` defaults to `null`, existing history rows saved before weight tracking decode cleanly without a database migration.
+- The history lets the user revisit past sessions, inspect their timings, repetition counts, and recorded dumbbell weights (`X kg` for single-dumbbell sets, `X kg each` / `X kg por mancuerna` for two-dumbbell sets) by exercise and set, and delete saved sessions (with confirmation). Performed dumbbell sets with unavailable weights (legacy history or left blank) render an explicit unavailable label (`No weight recorded` / `Sin peso registrado`) distinct from recorded loads rather than zero.
 
 ## Reminders
 

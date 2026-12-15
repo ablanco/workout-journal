@@ -198,7 +198,7 @@ fun SessionDetails(
         if (session.sets.isEmpty()) {
             Text(strings.noSetsRecorded, Modifier.padding(vertical = 16.dp), color = Muted)
         } else {
-            SetList(session.sets, session.startedAt, zone)
+            SetList(session.sets, session.routine, session.startedAt, zone)
         }
     }
 
@@ -245,19 +245,40 @@ private fun DeleteSessionDialog(
 @Composable
 fun SetList(
     sets: List<LoggedSet>,
+    routine: Routine,
     sessionStartedAt: Long,
     zone: ZoneId = ZoneId.systemDefault(),
 ) {
     val strings = LocalAppStrings.current
     val language = strings.language
     sets.groupBy { it.exercise }.forEach { (name, exerciseSets) ->
+        val dumbbellLoad = routine.dumbbellLoadFor(name)
         Column(Modifier.fillMaxWidth().padding(top = 12.dp).background(Color.White, CardShape).padding(18.dp)) {
             Text(localizedExerciseName(name, language), fontWeight = FontWeight.Bold, fontSize = 17.sp)
             exerciseSets.forEach { set ->
+                val weightDisplay = setWeightDisplay(set, dumbbellLoad, strings)
                 HorizontalDivider(Modifier.padding(vertical = 12.dp))
-                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Row(
+                    Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
                     Column(Modifier.weight(1f)) {
                         Text(if (set.reps == 0) strings.setSkipped(set.number) else strings.setReps(set.number, set.reps))
+                        if (weightDisplay != null) {
+                            Text(
+                                weightDisplay.text,
+                                style = MaterialTheme.typography.bodyMedium,
+                                fontWeight = when (weightDisplay) {
+                                    is SetWeightDisplay.Recorded -> FontWeight.Medium
+                                    is SetWeightDisplay.Unavailable -> FontWeight.Normal
+                                },
+                                color = when (weightDisplay) {
+                                    is SetWeightDisplay.Recorded -> Pine
+                                    is SetWeightDisplay.Unavailable -> Muted
+                                },
+                            )
+                        }
                         Text(
                             formatSetTimestamp(set.startedAt, sessionStartedAt, language, zone),
                             style = MaterialTheme.typography.bodyMedium,
@@ -277,5 +298,35 @@ fun SetList(
                 }
             }
         }
+    }
+}
+
+sealed interface SetWeightDisplay {
+    val text: String
+
+    data class Recorded(override val text: String) : SetWeightDisplay
+    data class Unavailable(override val text: String) : SetWeightDisplay
+}
+
+fun setWeightDisplay(
+    set: LoggedSet,
+    dumbbellLoad: DumbbellLoad,
+    strings: AppStrings,
+): SetWeightDisplay? {
+    if (set.reps == 0) return null
+    val recorded = set.weightKg
+    if (recorded != null) {
+        val formatted = formatWeightKg(recorded, strings.language)
+        val text = if (dumbbellLoad == DumbbellLoad.Pair) {
+            strings.weightPerDumbbell(formatted)
+        } else {
+            formatted
+        }
+        return SetWeightDisplay.Recorded(text)
+    }
+    return if (dumbbellLoad != DumbbellLoad.None) {
+        SetWeightDisplay.Unavailable(strings.weightNotRecorded)
+    } else {
+        null
     }
 }

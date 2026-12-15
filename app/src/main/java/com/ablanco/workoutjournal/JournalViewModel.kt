@@ -196,7 +196,8 @@ class JournalViewModel internal constructor(
 
     fun startSet(session: WorkoutSession) = save(session, session.startSet(now()))
     fun finishSet(session: WorkoutSession) = save(session, session.finishSet(now().elapsedMillis))
-    fun confirm(session: WorkoutSession, reps: Int) = save(session, session.confirm(reps))
+    fun confirm(session: WorkoutSession, reps: Int, weightKg: Double? = null) =
+        save(session, session.confirm(reps, weightKg))
     fun finish(session: WorkoutSession) = save(session, session.finish(now().elapsedMillis))
 
     fun deleteHistorySession(session: WorkoutSession) {
