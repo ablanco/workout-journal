@@ -26,15 +26,16 @@ class JournalApp : Application() {
     val database by lazy {
         Room.databaseBuilder(this, JournalDatabase::class.java, "journal.db").build()
     }
+    val settingsStore: SettingsStore by lazy { SharedPrefsSettingsStore(this) }
     val applicationScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
     override fun onCreate() {
         super.onCreate()
-        DailyReminders.ensureChannel(this)
+        DailyReminders.ensureChannel(this, settingsStore.load().language)
     }
 }
 
-enum class Screen { Plan, Workout, History, Details }
+enum class Screen { Plan, Workout, History, Details, Settings }
 
 class JournalViewModel internal constructor(
     private val dao: SessionDao,
@@ -43,6 +44,8 @@ class JournalViewModel internal constructor(
     autoLoad: Boolean = true,
     private val now: () -> Moment = { Moment(System.currentTimeMillis(), SystemClock.elapsedRealtime()) },
     private val zone: () -> ZoneId = { ZoneId.systemDefault() },
+    private val settingsStore: SettingsStore = InMemorySettingsStore(),
+    private val onSettingsChanged: (previous: AppSettings, updated: AppSettings) -> Unit = { _, _ -> },
 ) : ViewModel() {
     var active by mutableStateOf<WorkoutSession?>(null)
         private set
@@ -53,6 +56,8 @@ class JournalViewModel internal constructor(
     var selected by mutableStateOf<WorkoutSession?>(null)
         private set
     var guide by mutableStateOf(savedState.get<String>(GUIDE_STATE_KEY)?.let(::exerciseGuide))
+        private set
+    var settings by mutableStateOf(settingsStore.load())
         private set
     var loaded by mutableStateOf(false)
         private set
@@ -76,6 +81,51 @@ class JournalViewModel internal constructor(
         history = sessions.filter { it.duration != null }
         screen = if (active == null) Screen.Plan else Screen.Workout
         loaded = true
+    }
+
+    private fun updateSettings(transform: (AppSettings) -> AppSettings) {
+        val previous = settings
+        val updated = transform(previous)
+        if (updated == previous) return
+        settingsStore.save(updated)
+        settings = updated
+        onSettingsChanged(previous, updated)
+    }
+
+    fun setLanguage(language: AppLanguage) {
+        updateSettings { it.copy(language = language) }
+    }
+
+    fun setTrainingDays(days: Set<java.time.DayOfWeek>) {
+        if (days.isEmpty()) return
+        updateSettings { it.copy(trainingDays = days) }
+    }
+
+    fun toggleTrainingDay(day: java.time.DayOfWeek) {
+        val current = settings.trainingDays
+        val updated = if (day in current) {
+            if (current.size <= 1) return
+            current - day
+        } else {
+            current + day
+        }
+        setTrainingDays(updated)
+    }
+
+    fun setReminderHours(hours: Set<Int>) {
+        val valid = hours.filter { it in 0..23 }.toSet()
+        updateSettings { it.copy(reminderHours = valid) }
+    }
+
+    fun toggleReminderHour(hour: Int) {
+        if (hour !in 0..23) return
+        val current = settings.reminderHours
+        val updated = if (hour in current) current - hour else current + hour
+        setReminderHours(updated)
+    }
+
+    fun clearReminderHours() {
+        setReminderHours(emptySet())
     }
 
     private fun updateGuide(next: ExerciseGuide?) {
@@ -131,7 +181,7 @@ class JournalViewModel internal constructor(
             }
             return
         }
-        if (routineFor(today)?.id != routine.id) return
+        if (routineFor(today, settings.trainingDays)?.id != routine.id) return
         save(
             null,
             WorkoutSession(
@@ -196,6 +246,15 @@ class JournalViewModel internal constructor(
                 JournalViewModel(
                     dao = app.database.sessions(),
                     savedState = createSavedStateHandle(),
+                    settingsStore = app.settingsStore,
+                    onSettingsChanged = { previous, updated ->
+                        if (previous.language != updated.language) {
+                            DailyReminders.ensureChannel(app, updated.language)
+                        }
+                        if (previous.reminderHours != updated.reminderHours) {
+                            DailyReminders.syncAsync(app, forceReschedule = true)
+                        }
+                    },
                 )
             }
         }

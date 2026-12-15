@@ -299,4 +299,62 @@ class ExerciseGuideTest {
         assertNull(model.guide)
         assertFalse(staleState.contains(JournalViewModel.GUIDE_STATE_KEY))
     }
+
+    @Test
+    fun everyBuiltInExerciseHasCompleteSpanishGuideConsistentWithLocalizedNamesAndEquipment() {
+        val allExercises = routines.flatMap { it.exercises }
+        assertEquals(18, allExercises.size)
+
+        allExercises.forEach { exercise ->
+            val english = checkNotNull(exercise.guide())
+            val spanish = localizedExerciseGuide(english, AppLanguage.Es)
+
+            assertEquals(english.art, spanish.art)
+            assertEquals(english.video, spanish.video)
+            assertEquals(localizedExerciseName(exercise.name, AppLanguage.Es), spanish.exerciseName)
+            assertEquals(localizedEquipment(exercise.equipment, AppLanguage.Es), spanish.equipment)
+            assertNotEquals("Spanish name must differ for ${exercise.name}", english.exerciseName, spanish.exerciseName)
+            assertNotEquals("Spanish summary must differ for ${exercise.name}", english.summary, spanish.summary)
+            assertTrue(spanish.summary.isNotBlank())
+            assertTrue(spanish.startingPosition.instructions.isNotEmpty())
+            assertTrue(spanish.startingPosition.instructions.all { it.isNotBlank() })
+            assertNotEquals(english.startingPosition.instructions, spanish.startingPosition.instructions)
+            assertTrue(spanish.startingPosition.illustrationDescription.isNotBlank())
+            assertTrue(spanish.movement.instructions.isNotEmpty())
+            assertTrue(spanish.movement.instructions.all { it.isNotBlank() })
+            assertNotEquals(english.movement.instructions, spanish.movement.instructions)
+            assertTrue(spanish.movement.illustrationDescription.isNotBlank())
+            assertNotEquals(
+                spanish.startingPosition.illustrationDescription,
+                spanish.movement.illustrationDescription,
+            )
+            assertTrue(spanish.cues.isNotEmpty())
+            assertTrue(spanish.cues.all { it.isNotBlank() })
+            assertNotEquals(english.cues, spanish.cues)
+        }
+    }
+
+    @Test
+    fun guideBackLabelLocalizesAndSavedStateKeyRemainsCanonicalAcrossLanguageSwitch() {
+        assertEquals("Entrenamiento", guideBackLabel(Screen.Workout, hasActiveSession = true, language = AppLanguage.Es))
+        assertEquals("Plan semanal", guideBackLabel(Screen.Workout, hasActiveSession = false, language = AppLanguage.Es))
+        assertEquals("Plan semanal", guideBackLabel(Screen.Plan, hasActiveSession = true, language = AppLanguage.Es))
+
+        val savedState = SavedStateHandle()
+        val store = InMemorySettingsStore(AppSettings(language = AppLanguage.Es))
+        val model = JournalViewModel(
+            dao = FakeSessionDao(),
+            savedState = savedState,
+            scope = CoroutineScope(Dispatchers.Unconfined),
+            settingsStore = store,
+        )
+        model.openGuide(fullBody.exercises.first())
+        // SavedStateHandle stores canonical English key even when UI language is Spanish.
+        assertEquals("Goblet squat", savedState.get<String>(JournalViewModel.GUIDE_STATE_KEY))
+        assertEquals("Sentadilla copa", localizedExerciseGuide(checkNotNull(model.guide), model.settings.language).exerciseName)
+
+        // Switching back to English keeps the same guide open cleanly.
+        model.setLanguage(AppLanguage.En)
+        assertEquals("Goblet squat", localizedExerciseGuide(checkNotNull(model.guide), model.settings.language).exerciseName)
+    }
 }

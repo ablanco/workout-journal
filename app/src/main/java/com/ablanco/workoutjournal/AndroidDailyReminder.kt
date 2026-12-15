@@ -15,9 +15,7 @@ import android.util.Log
 import androidx.core.content.edit
 import java.time.DateTimeException
 import java.time.Instant
-import java.time.LocalDate
 import java.time.ZoneId
-import java.time.format.DateTimeParseException
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
@@ -30,6 +28,7 @@ private const val REMINDER_ALARM_REQUEST_CODE = 1
 private const val REMINDER_CONTENT_REQUEST_CODE = 2
 private const val PREFS_NAME = "daily_reminders"
 private const val KEY_LAST_NOTIFIED_DATE = "last_notified_date"
+private const val KEY_NOTIFIED_SLOTS = "notified_slots"
 private const val KEY_LAST_SCHEDULED_TRIGGER_MILLIS = "last_scheduled_trigger_millis"
 private const val KEY_PERMISSION_REQUESTED = "permission_requested"
 private const val PINE_ARGB = 0xFF163E34.toInt()
@@ -38,20 +37,23 @@ private const val LOG_TAG = "DailyReminder"
 internal class SharedPrefsReminderStore(context: Context) : ReminderStateStore {
     private val prefs = context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
 
-    override fun lastNotifiedDate(): LocalDate? {
-        val raw = prefs.getString(KEY_LAST_NOTIFIED_DATE, null) ?: return null
-        return try {
-            LocalDate.parse(raw)
-        } catch (_: DateTimeParseException) {
+    override fun notifiedSlots(): Set<ReminderSlot> {
+        val rawSlots = if (prefs.contains(KEY_NOTIFIED_SLOTS)) {
+            prefs.getString(KEY_NOTIFIED_SLOTS, "")
+        } else {
             null
         }
+        val legacyDate = prefs.getString(KEY_LAST_NOTIFIED_DATE, null)
+        return decodeLegacyReminderSlots(rawSlots, legacyDate)
     }
 
     // Runs on Dispatchers.IO inside BroadcastReceiver.goAsync(); flush before pendingResult.finish().
     @SuppressLint("ApplySharedPref")
-    override fun recordNotifiedDate(date: LocalDate) {
+    override fun recordNotifiedSlot(slot: ReminderSlot) {
+        val updated = pruneReminderSlots(notifiedSlots() + slot, slot.date)
         prefs.edit(commit = true) {
-            putString(KEY_LAST_NOTIFIED_DATE, date.toString())
+            putString(KEY_NOTIFIED_SLOTS, encodeReminderSlots(updated))
+            remove(KEY_LAST_NOTIFIED_DATE)
         }
     }
 
@@ -122,7 +124,8 @@ internal class AndroidReminderNotifier(context: Context) : ReminderNotifier {
         if (!DailyReminders.canPostNotifications(appContext)) {
             return false
         }
-        DailyReminders.ensureChannel(appContext)
+        val language = (appContext as? JournalApp)?.settingsStore?.load()?.language ?: AppLanguage.En
+        DailyReminders.ensureChannel(appContext, language)
         val launchIntent = Intent(appContext, MainActivity::class.java).apply {
             action = Intent.ACTION_MAIN
             addCategory(Intent.CATEGORY_LAUNCHER)
@@ -158,14 +161,19 @@ internal class AndroidReminderNotifier(context: Context) : ReminderNotifier {
 internal object DailyReminders {
     private val mutex = Mutex()
 
-    fun ensureChannel(context: Context) {
-        val manager = context.applicationContext.getSystemService(NotificationManager::class.java)
+    fun ensureChannel(context: Context, language: AppLanguage? = null) {
+        val appContext = context.applicationContext
+        val resolvedLanguage = language
+            ?: (appContext as? JournalApp)?.settingsStore?.load()?.language
+            ?: AppLanguage.En
+        val strings = appStrings(resolvedLanguage)
+        val manager = appContext.getSystemService(NotificationManager::class.java)
         val channel = NotificationChannel(
             REMINDER_CHANNEL_ID,
-            "Daily workout reminders",
+            strings.reminderChannelName,
             NotificationManager.IMPORTANCE_DEFAULT,
         ).apply {
-            description = "Daily 08:00 reminders when routines are still pending for this week’s plan."
+            description = strings.reminderChannelDescription
         }
         manager.createNotificationChannel(channel)
     }
@@ -196,16 +204,17 @@ internal object DailyReminders {
             scheduler = AlarmManagerReminderScheduler(app),
             notifier = AndroidReminderNotifier(app),
             canNotify = { canPostNotifications(app) },
+            loadSettings = { app.settingsStore.load() },
             zone = zone,
             mutex = mutex,
         )
     }
 
-    fun syncAsync(context: Context) {
+    fun syncAsync(context: Context, forceReschedule: Boolean = false) {
         val app = context.applicationContext as JournalApp
         app.applicationScope.launch {
             try {
-                coordinator(app).sync()
+                coordinator(app).sync(forceReschedule = forceReschedule)
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (failure: Exception) {

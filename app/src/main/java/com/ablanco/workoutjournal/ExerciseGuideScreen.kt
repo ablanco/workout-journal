@@ -30,8 +30,11 @@ import androidx.compose.ui.unit.dp
 @Composable
 fun ExerciseGuideScreen(guide: ExerciseGuide, backLabel: String, onBack: () -> Unit) {
     val context = LocalContext.current
+    val language = LocalAppLanguage.current
+    val strings = LocalAppStrings.current
+    val displayGuide = localizedExerciseGuide(guide, language)
     var videoUnavailable by rememberSaveable { mutableStateOf(false) }
-    val tint = guide.art.tint
+    val tint = displayGuide.art.tint
 
     Column(
         Modifier
@@ -41,15 +44,15 @@ fun ExerciseGuideScreen(guide: ExerciseGuide, backLabel: String, onBack: () -> U
     ) {
         BackBar(backLabel, onBack)
         Spacer(Modifier.height(12.dp))
-        PageTitle(guide.exerciseName)
+        PageTitle(displayGuide.exerciseName)
         Text(
-            guide.equipment,
+            displayGuide.equipment,
             Modifier.padding(top = 6.dp),
             color = Muted,
             style = MaterialTheme.typography.titleMedium,
         )
         Text(
-            guide.summary,
+            displayGuide.summary,
             Modifier.padding(top = 10.dp),
             style = MaterialTheme.typography.bodyLarge,
         )
@@ -57,10 +60,10 @@ fun ExerciseGuideScreen(guide: ExerciseGuide, backLabel: String, onBack: () -> U
         Spacer(Modifier.height(20.dp))
         GuideStepCard(
             badge = "1",
-            title = "Starting position",
-            art = guide.art,
+            title = strings.startingPosition,
+            art = displayGuide.art,
             step = GuideStep.Start,
-            phase = guide.startingPosition,
+            phase = displayGuide.startingPosition,
             tint = tint,
             numbered = false,
         )
@@ -68,15 +71,15 @@ fun ExerciseGuideScreen(guide: ExerciseGuide, backLabel: String, onBack: () -> U
         Spacer(Modifier.height(16.dp))
         GuideStepCard(
             badge = "2",
-            title = "Movement",
-            art = guide.art,
+            title = strings.movement,
+            art = displayGuide.art,
             step = GuideStep.Movement,
-            phase = guide.movement,
+            phase = displayGuide.movement,
             tint = tint,
             numbered = true,
         )
 
-        if (guide.cues.isNotEmpty()) {
+        if (displayGuide.cues.isNotEmpty()) {
             Spacer(Modifier.height(16.dp))
             Column(
                 Modifier
@@ -85,17 +88,17 @@ fun ExerciseGuideScreen(guide: ExerciseGuide, backLabel: String, onBack: () -> U
                     .padding(20.dp),
             ) {
                 Box(Modifier.semantics(mergeDescendants = true) { heading() }) {
-                    SectionTitle("Form cues")
+                    SectionTitle(strings.formCues)
                 }
                 Spacer(Modifier.height(12.dp))
-                guide.cues.forEachIndexed { index, cue ->
+                displayGuide.cues.forEachIndexed { index, cue ->
                     if (index > 0) Spacer(Modifier.height(8.dp))
                     InstructionItem("•", cue)
                 }
             }
         }
 
-        val video = guide.video?.takeIf { isSafeExternalVideoUrl(it.url) }
+        val video = displayGuide.video?.takeIf { isSafeExternalVideoUrl(it.url) }
         if (video != null) {
             Spacer(Modifier.height(16.dp))
             Column(
@@ -105,7 +108,7 @@ fun ExerciseGuideScreen(guide: ExerciseGuide, backLabel: String, onBack: () -> U
                     .padding(20.dp),
             ) {
                 Text(
-                    "Technique video",
+                    strings.techniqueVideo,
                     Modifier.semantics { heading() },
                     color = Lime,
                     style = MaterialTheme.typography.labelLarge,
@@ -119,12 +122,12 @@ fun ExerciseGuideScreen(guide: ExerciseGuide, backLabel: String, onBack: () -> U
                     fontWeight = FontWeight.Bold,
                 )
                 Text(
-                    "${video.channel}  ·  Opens externally",
+                    strings.opensExternally(video.channel),
                     Modifier.padding(top = 4.dp, bottom = 16.dp),
                     color = Color(0xFFDBE8DE),
                     style = MaterialTheme.typography.bodyMedium,
                 )
-                Action("Watch on YouTube", enabled = true, icon = Icons.Default.PlayArrow) {
+                Action(strings.watchOnYoutube, enabled = true, icon = Icons.Default.PlayArrow) {
                     if (!openExternalVideo(context, video.url)) {
                         videoUnavailable = true
                     }
@@ -137,12 +140,10 @@ fun ExerciseGuideScreen(guide: ExerciseGuide, backLabel: String, onBack: () -> U
     if (videoUnavailable) {
         AlertDialog(
             onDismissRequest = { videoUnavailable = false },
-            title = { Text("Couldn’t open video") },
-            text = {
-                Text("No YouTube app or browser is available on this device. You can still follow the offline guide above.")
-            },
+            title = { Text(strings.videoErrorTitle) },
+            text = { Text(strings.videoErrorBody) },
             confirmButton = {
-                TextButton(onClick = { videoUnavailable = false }) { Text("Close") }
+                TextButton(onClick = { videoUnavailable = false }) { Text(strings.close) }
             },
         )
     }
@@ -225,8 +226,14 @@ private fun InstructionItem(marker: String, text: String) {
     }
 }
 
-fun guideBackLabel(screen: Screen, hasActiveSession: Boolean): String =
-    if (screen == Screen.Workout && hasActiveSession) "Workout" else "Weekly plan"
+fun guideBackLabel(
+    screen: Screen,
+    hasActiveSession: Boolean,
+    language: AppLanguage = AppLanguage.En,
+): String {
+    val strings = appStrings(language)
+    return if (screen == Screen.Workout && hasActiveSession) strings.backWorkout else strings.navWeeklyPlan
+}
 
 internal fun openExternalVideo(context: Context, url: String): Boolean {
     val trimmed = url.trim()

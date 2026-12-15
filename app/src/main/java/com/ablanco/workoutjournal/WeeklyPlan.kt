@@ -20,7 +20,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.painterResource
-import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
@@ -49,12 +48,18 @@ internal enum class DayOverviewStatus(val label: String) {
     Complete("Complete"),
 }
 
-internal fun weeklyProgressLabel(completed: Int, total: Int): String =
-    if (total > 0 && completed == total) {
-        "All $total routines complete"
-    } else {
-        "$completed of $total routines complete"
-    }
+internal fun DayOverviewStatus.localizedLabel(strings: AppStrings): String = when (this) {
+    DayOverviewStatus.Rest -> strings.statusRest
+    DayOverviewStatus.Pending -> strings.statusPending
+    DayOverviewStatus.InProgress -> strings.statusInProgress
+    DayOverviewStatus.Complete -> strings.statusComplete
+}
+
+internal fun weeklyProgressLabel(
+    completed: Int,
+    total: Int,
+    language: AppLanguage = AppLanguage.En,
+): String = appStrings(language).weeklyProgressLabel(completed, total)
 
 internal fun canPreviewDay(planned: PlannedDay, today: DayOfWeek): Boolean =
     planned.routine != null && planned.day != today
@@ -71,11 +76,14 @@ internal fun dayOverviewStatus(
     history: List<WorkoutSession>,
     active: WorkoutSession?,
     monday: LocalDate,
+    schedule: List<PlannedDay> = listOf(planned),
+    today: DayOfWeek = planned.day,
 ): DayOverviewStatus {
-    val routine = planned.routine ?: return DayOverviewStatus.Rest
+    if (planned.routine == null) return DayOverviewStatus.Rest
+    val activeDay = activePlannedDay(schedule, active, monday, history, today)
     return when {
-        active?.isFor(routine, monday) == true -> DayOverviewStatus.InProgress
-        history.isComplete(routine, monday) -> DayOverviewStatus.Complete
+        activeDay == planned.day -> DayOverviewStatus.InProgress
+        history.isPlannedDayComplete(schedule, planned, monday) -> DayOverviewStatus.Complete
         else -> DayOverviewStatus.Pending
     }
 }
@@ -86,12 +94,15 @@ internal fun routineActionState(
     active: WorkoutSession?,
     monday: LocalDate,
     busy: Boolean,
+    language: AppLanguage = AppLanguage.En,
 ): RoutineActionState {
+    val strings = appStrings(language)
+    val routineName = localizedRoutineName(routine, language)
     val resumesActive = active?.isFor(routine, monday) == true
     val (label, contentDescription) = when {
-        resumesActive -> "Continue workout" to "Continue ${routine.name}"
-        complete -> "Repeat workout" to "Repeat ${routine.name}"
-        else -> "Start workout" to "Start ${routine.name}"
+        resumesActive -> strings.continueWorkout to strings.continueRoutine(routineName)
+        complete -> strings.repeatWorkout to strings.repeatRoutine(routineName)
+        else -> strings.startWorkout to strings.startRoutine(routineName)
     }
     val enabled = !busy && (active == null || resumesActive)
     return RoutineActionState(
@@ -104,6 +115,9 @@ internal fun routineActionState(
 
 @Composable
 fun WeeklyPlan(model: JournalViewModel) {
+    val language = LocalAppLanguage.current
+    val strings = LocalAppStrings.current
+    val trainingDays = model.settings.trainingDays
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     val today by produceState(LocalDate.now(), lifecycle) {
         lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
@@ -114,14 +128,17 @@ fun WeeklyPlan(model: JournalViewModel) {
         }
     }
     val monday = today.monday()
-    val plan = weeklyPlanFor(today)
-    val weekRoutines = plan.routines
-    val todayRoutine = routineFor(today)
+    val plan = weeklyPlanFor(today, trainingDays)
+    val plannedTrainingDays = plan.schedule.filter { it.routine != null }
+    val todayPlanned = plan.schedule.first { it.day == today.dayOfWeek }
+    val todayRoutine = todayPlanned.routine
     val active = model.active
-    val completedCount = model.history.completedRoutineCount(weekRoutines, monday)
+    val completedCount = model.history.completedPlannedDayCount(plan.schedule, monday)
     val showSeparateActiveBanner =
         active != null && (todayRoutine == null || !active.isFor(todayRoutine, monday))
-    var previewDayName by rememberSaveable(monday) { mutableStateOf<String?>(null) }
+    var previewDayName by rememberSaveable(monday, encodeTrainingDays(trainingDays)) {
+        mutableStateOf<String?>(null)
+    }
     val previewDay = previewDayName
         ?.let { runCatching { DayOfWeek.valueOf(it) }.getOrNull() }
         ?.takeIf { day ->
@@ -141,15 +158,21 @@ fun WeeklyPlan(model: JournalViewModel) {
                 tint = Color.Unspecified,
             )
             Spacer(Modifier.width(10.dp))
-            Text(stringResource(R.string.app_name), fontWeight = FontWeight.Bold, fontSize = 18.sp)
+            Text(strings.appName, fontWeight = FontWeight.Bold, fontSize = 18.sp)
         }
         Spacer(Modifier.height(18.dp))
-        PageTitle("Weekly plan")
-        Text("${weekLabel(monday)}  ·  ${plan.label}", Modifier.padding(top = 5.dp), color = Muted)
+        PageTitle(strings.navWeeklyPlan)
+        Text(
+            "${weekLabel(monday, language)}  ·  ${strings.weekOfCycle(plan.weekNumber, plan.totalWeeks)}",
+            Modifier.padding(top = 5.dp),
+            color = Muted,
+        )
         Spacer(Modifier.height(14.dp))
         WeeklyProgressCard(
             completedCount = completedCount,
-            completedByRoutine = weekRoutines.map { model.history.isComplete(it, monday) },
+            completedByRoutine = plannedTrainingDays.map {
+                model.history.isPlannedDayComplete(plan.schedule, it, monday)
+            },
         )
         if (showSeparateActiveBanner) {
             Spacer(Modifier.height(16.dp))
@@ -162,13 +185,13 @@ fun WeeklyPlan(model: JournalViewModel) {
         }
         Spacer(Modifier.height(18.dp))
         Box(Modifier.semantics(mergeDescendants = true) { heading() }) {
-            SectionTitle("Today · ${dayName(today.dayOfWeek)}")
+            SectionTitle(strings.todaySection(dayName(today.dayOfWeek, language)))
         }
         Spacer(Modifier.height(10.dp))
         if (todayRoutine != null) {
             RoutineCard(
                 routine = todayRoutine,
-                complete = model.history.isComplete(todayRoutine, monday),
+                complete = model.history.isPlannedDayComplete(plan.schedule, todayPlanned, monday),
                 active = active,
                 monday = monday,
                 busy = model.busy,
@@ -177,11 +200,11 @@ fun WeeklyPlan(model: JournalViewModel) {
                 onOpenGuide = model::openGuide,
             )
         } else {
-            RestDayCard(today = today)
+            RestDayCard(today = today, trainingDays = trainingDays)
         }
         Spacer(Modifier.height(22.dp))
         Box(Modifier.semantics(mergeDescendants = true) { heading() }) {
-            SectionTitle("This week")
+            SectionTitle(strings.thisWeekSection)
         }
         Spacer(Modifier.height(10.dp))
         WeeklyOverviewCard(
@@ -206,6 +229,7 @@ private fun WeeklyProgressCard(
     completedCount: Int,
     completedByRoutine: List<Boolean>,
 ) {
+    val language = LocalAppLanguage.current
     Column(
         Modifier
             .fillMaxWidth()
@@ -214,7 +238,7 @@ private fun WeeklyProgressCard(
             .semantics(mergeDescendants = true) {},
     ) {
         Text(
-            weeklyProgressLabel(completedCount, completedByRoutine.size),
+            weeklyProgressLabel(completedCount, completedByRoutine.size, language),
             fontWeight = FontWeight.SemiBold,
             style = MaterialTheme.typography.titleMedium,
         )
@@ -233,8 +257,10 @@ private fun WeeklyProgressCard(
 }
 
 @Composable
-private fun RestDayCard(today: LocalDate) {
-    val next = nextPlannedDay(today)
+private fun RestDayCard(today: LocalDate, trainingDays: Set<DayOfWeek>) {
+    val language = LocalAppLanguage.current
+    val strings = LocalAppStrings.current
+    val next = nextPlannedDay(today, trainingDays)
     val nextRoutine = checkNotNull(next.routine)
     Column(Modifier.fillMaxWidth().clip(CardShape).background(Color.White)) {
         Column(
@@ -243,10 +269,10 @@ private fun RestDayCard(today: LocalDate) {
                 .background(Pine)
                 .padding(horizontal = 20.dp, vertical = 16.dp),
         ) {
-            Status("Rest day", Lime, Color(0xFF315649))
+            Status(strings.restDay, Lime, Color(0xFF315649))
             Spacer(Modifier.height(12.dp))
             Text(
-                "Rest & recovery",
+                strings.restAndRecovery,
                 Modifier.semantics { heading() },
                 fontSize = 24.sp,
                 lineHeight = 29.sp,
@@ -255,7 +281,7 @@ private fun RestDayCard(today: LocalDate) {
                 letterSpacing = (-0.5).sp,
             )
             Text(
-                "No workout scheduled for ${dayName(today.dayOfWeek)}.",
+                strings.noWorkoutScheduled(dayName(today.dayOfWeek, language)),
                 Modifier.padding(top = 6.dp),
                 color = Color(0xFFDBE8DE),
             )
@@ -267,12 +293,12 @@ private fun RestDayCard(today: LocalDate) {
                 .semantics(mergeDescendants = true) {},
         ) {
             Text(
-                "Next workout",
+                strings.nextWorkout,
                 style = MaterialTheme.typography.labelLarge,
                 color = Muted,
             )
             Text(
-                "${dayName(next.day)} · ${nextRoutine.name}",
+                "${dayName(next.day, language)} · ${localizedRoutineName(nextRoutine, language)}",
                 Modifier.padding(top = 2.dp),
                 fontWeight = FontWeight.SemiBold,
             )
@@ -292,13 +318,15 @@ private fun WeeklyOverviewCard(
     onTogglePreview: (PlannedDay) -> Unit,
     onOpenGuide: (Exercise) -> Unit,
 ) {
+    val language = LocalAppLanguage.current
+    val strings = LocalAppStrings.current
     Column(Modifier.fillMaxWidth().clip(CardShape).background(Color.White)) {
         schedule.forEachIndexed { index, planned ->
             if (index > 0) HorizontalDivider(Modifier.padding(horizontal = 16.dp))
             val isToday = planned.day == today
             val canPreview = canPreviewDay(planned, today)
             val expanded = canPreview && previewDay == planned.day
-            val status = dayOverviewStatus(planned, history, active, monday)
+            val status = dayOverviewStatus(planned, history, active, monday, schedule, today)
             val rowBackground = when {
                 isToday -> Color(0xFFF1F6E8)
                 expanded -> Color(0xFFF6F8F2)
@@ -314,10 +342,10 @@ private fun WeeklyOverviewCard(
                             .clickable(
                                 enabled = !busy,
                                 role = Role.Button,
-                                onClickLabel = if (expanded) "Hide routine details" else "Show routine details",
+                                onClickLabel = if (expanded) strings.hideRoutineDetails else strings.showRoutineDetails,
                             ) { onTogglePreview(planned) }
                             .semantics(mergeDescendants = true) {
-                                stateDescription = if (expanded) "Expanded" else "Collapsed"
+                                stateDescription = if (expanded) strings.expanded else strings.collapsed
                             }
                     } else {
                         Modifier.semantics(mergeDescendants = true) {}
@@ -335,13 +363,13 @@ private fun WeeklyOverviewCard(
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
                         Text(
-                            dayName(planned.day),
+                            dayName(planned.day, language),
                             fontWeight = if (isToday || expanded) FontWeight.Bold else FontWeight.SemiBold,
                             color = if (isToday || expanded) Pine else Ink,
                         )
                         if (isToday) {
                             Text(
-                                "Today",
+                                strings.todayBadge,
                                 Modifier
                                     .background(Lime, CircleShape)
                                     .padding(horizontal = 8.dp, vertical = 2.dp),
@@ -358,7 +386,7 @@ private fun WeeklyOverviewCard(
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Text(
-                        planned.routine?.name ?: "Rest day",
+                        planned.routine?.let { localizedRoutineName(it, language) } ?: strings.restDay,
                         Modifier.weight(1f),
                         style = MaterialTheme.typography.bodyMedium,
                         color = if (planned.routine != null) Ink else Muted,
@@ -378,7 +406,11 @@ private fun WeeklyOverviewCard(
                 Column(Modifier.fillMaxWidth().background(Color(0xFFF9FAF6))) {
                     HorizontalDivider(Modifier.padding(horizontal = 16.dp))
                     Text(
-                        "${routine.exercises.size} exercises  ·  ${routine.totalSets} sets  ·  Scheduled for ${dayName(planned.day)}",
+                        strings.scheduledRoutineStats(
+                            exercises = routine.exercises.size,
+                            sets = routine.totalSets,
+                            day = dayName(planned.day, language),
+                        ),
                         Modifier.padding(horizontal = 16.dp, vertical = 10.dp),
                         style = MaterialTheme.typography.bodyMedium,
                         color = Muted,
@@ -395,12 +427,13 @@ private fun WeeklyOverviewCard(
 
 @Composable
 private fun OverviewStatusBadge(status: DayOverviewStatus) {
+    val label = status.localizedLabel(LocalAppStrings.current)
     when (status) {
-        DayOverviewStatus.Complete -> Status(status.label, Pine, Color(0xFFE6F4CE))
-        DayOverviewStatus.InProgress -> Status(status.label, Pine, Color(0xFFDCEFEA))
-        DayOverviewStatus.Pending -> Status(status.label, Color(0xFF7B4B12), Color(0xFFFFEDDB))
+        DayOverviewStatus.Complete -> Status(label, Pine, Color(0xFFE6F4CE))
+        DayOverviewStatus.InProgress -> Status(label, Pine, Color(0xFFDCEFEA))
+        DayOverviewStatus.Pending -> Status(label, Color(0xFF7B4B12), Color(0xFFFFEDDB))
         DayOverviewStatus.Rest -> Text(
-            status.label,
+            label,
             style = MaterialTheme.typography.labelLarge,
             color = Muted,
         )
@@ -414,16 +447,19 @@ private fun ActiveSessionBanner(
     enabled: Boolean,
     onResume: () -> Unit,
 ) {
+    val language = LocalAppLanguage.current
+    val strings = LocalAppStrings.current
+    val routineName = localizedRoutineName(active.routine, language)
     Column(
         Modifier
             .fillMaxWidth()
             .background(Pine, CardShape)
             .padding(horizontal = 20.dp, vertical = 16.dp),
     ) {
-        Status("In progress", Lime, Color(0xFF315649))
+        Status(strings.statusInProgress, Lime, Color(0xFF315649))
         Spacer(Modifier.height(10.dp))
         Text(
-            active.routine.name,
+            routineName,
             Modifier.semantics { heading() },
             fontSize = 22.sp,
             lineHeight = 27.sp,
@@ -432,23 +468,23 @@ private fun ActiveSessionBanner(
             letterSpacing = (-0.4).sp,
         )
         Text(
-            "${active.performed} of ${active.routine.totalSets} sets performed",
+            strings.setsPerformed(active.performed, active.routine.totalSets),
             Modifier.padding(top = 4.dp),
             color = Color(0xFFDBE8DE),
         )
         if (active.monday != monday.toString()) {
             Text(
-                "Finish your workout from ${weekLabel(LocalDate.parse(active.monday))} to start this week’s routines.",
+                strings.finishPreviousWeekHint(weekLabel(LocalDate.parse(active.monday), language)),
                 Modifier.padding(top = 10.dp),
                 color = Color.White,
             )
         }
         Spacer(Modifier.height(14.dp))
         Action(
-            label = "Resume workout",
+            label = strings.resumeWorkout,
             enabled = enabled,
             icon = Icons.Default.PlayArrow,
-            contentDescription = "Resume ${active.routine.name}",
+            contentDescription = strings.resumeRoutine(routineName),
             onClick = onResume,
         )
     }
@@ -465,7 +501,9 @@ private fun RoutineCard(
     onResume: () -> Unit,
     onOpenGuide: (Exercise) -> Unit,
 ) {
-    val action = routineActionState(routine, complete, active, monday, busy)
+    val language = LocalAppLanguage.current
+    val strings = LocalAppStrings.current
+    val action = routineActionState(routine, complete, active, monday, busy, language)
     Column(Modifier.fillMaxWidth().clip(CardShape).background(Color.White)) {
         Column(
             Modifier
@@ -480,17 +518,17 @@ private fun RoutineCard(
                         verticalArrangement = Arrangement.spacedBy(6.dp),
                     ) {
                         if (complete) {
-                            Status("Complete", Lime, Color(0xFF315649))
+                            Status(strings.statusComplete, Lime, Color(0xFF315649))
                         } else {
-                            Status("Pending", Color(0xFFFFCF92), Color(0xFF3B5040))
+                            Status(strings.statusPending, Color(0xFFFFCF92), Color(0xFF3B5040))
                         }
                         if (action.resumesActive) {
-                            Status("In progress", Color.White, Color(0xFF285548))
+                            Status(strings.statusInProgress, Color.White, Color(0xFF285548))
                         }
                     }
                     Spacer(Modifier.height(12.dp))
                     Text(
-                        routine.name,
+                        localizedRoutineName(routine, language),
                         Modifier.semantics { heading() },
                         fontSize = 24.sp,
                         lineHeight = 29.sp,
@@ -499,7 +537,7 @@ private fun RoutineCard(
                         letterSpacing = (-0.5).sp,
                     )
                     Text(
-                        "${routine.exercises.size} exercises  ·  ${routine.totalSets} sets",
+                        strings.routineStats(routine.exercises.size, routine.totalSets),
                         Modifier.padding(top = 6.dp),
                         color = Color(0xFFDBE8DE),
                     )
@@ -527,7 +565,7 @@ private fun RoutineCard(
             }
             if (active != null && !action.resumesActive) {
                 Text(
-                    "Finish your in-progress workout first.",
+                    strings.finishInProgressFirst,
                     Modifier.padding(top = 8.dp),
                     style = MaterialTheme.typography.bodyMedium,
                     color = Muted,
@@ -543,6 +581,8 @@ private fun ExerciseRow(
     enabled: Boolean,
     onOpenGuide: () -> Unit,
 ) {
+    val language = LocalAppLanguage.current
+    val strings = LocalAppStrings.current
     val guide = exercise.guide()
     val illustration = equipmentArt(exercise)
     val tint = guide?.art?.tint ?: illustration.tint
@@ -555,7 +595,7 @@ private fun ExerciseRow(
                 Modifier.clickable(
                     enabled = enabled,
                     role = Role.Button,
-                    onClickLabel = "Open exercise guide",
+                    onClickLabel = strings.openExerciseGuide,
                     onClick = onOpenGuide,
                 )
             } else {
@@ -573,13 +613,13 @@ private fun ExerciseRow(
         )
         Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f)) {
-            Text(exercise.name, fontWeight = FontWeight.SemiBold)
-            Text(exercise.equipment, style = MaterialTheme.typography.bodyMedium, color = Muted)
+            Text(localizedExerciseName(exercise.name, language), fontWeight = FontWeight.SemiBold)
+            Text(localizedEquipment(exercise.equipment, language), style = MaterialTheme.typography.bodyMedium, color = Muted)
         }
         Spacer(Modifier.width(8.dp))
         Column(horizontalAlignment = Alignment.End) {
-            Text("${exercise.sets} sets", fontWeight = FontWeight.SemiBold)
-            Text("${exercise.target} reps", style = MaterialTheme.typography.bodyMedium, color = Muted)
+            Text(strings.setsCount(exercise.sets), fontWeight = FontWeight.SemiBold)
+            Text(strings.repsCount(exercise.target.toLong()), style = MaterialTheme.typography.bodyMedium, color = Muted)
         }
         if (hasGuide) {
             Spacer(Modifier.width(4.dp))

@@ -593,6 +593,40 @@ class WorkoutTest {
         assertFalse(canPreviewDay(tue, today = DayOfWeek.TUESDAY))
     }
 
+    @Test
+    fun routineActionStateLocalizesAndSevenDayActivePlannedDayTargetsUncompletedOccurrence() {
+        val esStart = routineActionState(
+            upperBody,
+            complete = false,
+            active = null,
+            monday = monday,
+            busy = false,
+            language = AppLanguage.Es,
+        )
+        assertEquals("Iniciar entrenamiento", esStart.label)
+        assertEquals("Iniciar Tren superior empuje y tracción", esStart.contentDescription)
+
+        val allDaysSchedule = weeklySchedule(monday, DayOfWeek.entries.toSet())
+        val activeFull = WorkoutSession(
+            id = 9L,
+            routine = fullBody,
+            monday = monday.toString(),
+            startedAt = 10_000L,
+            startedElapsed = 1_000L,
+        )
+        // On Tuesday (neither Monday nor Sunday): Monday is uncompleted -> active targets Monday.
+        assertEquals(
+            DayOfWeek.MONDAY,
+            activePlannedDay(allDaysSchedule, activeFull, monday, emptyList(), today = DayOfWeek.TUESDAY),
+        )
+        // Once Monday is completed, an active fullBody session on Tuesday targets Sunday's 2nd occurrence.
+        val monDone = perform(fullBody, monday, List(fullBody.totalSets) { 10 })
+        assertEquals(
+            DayOfWeek.SUNDAY,
+            activePlannedDay(allDaysSchedule, activeFull, monday, listOf(monDone), today = DayOfWeek.TUESDAY),
+        )
+    }
+
     private fun perform(routine: Routine, startDate: LocalDate, reps: List<Int>): WorkoutSession {
         var active = WorkoutSession(
             routine = routine,

@@ -10,10 +10,10 @@ Workout Journal is a native Android app for following a weekly exercise plan at 
 
 ## Routines and weekly plan
 
-- The app ships with predefined routines designed around the equipment available at home. Available equipment includes dumbbells, push-up handles, chest expander bands, ankle weights, and an exercise mat. The catalog defines 6 distinct routines (18 exercises total, 3 sets per exercise) split into two alternating weekly plans (Week 1 of 2 and Week 2 of 2).
-- The built-in plan alternates between Week 1 and Week 2 every Monday in the device's local time zone, scheduling one distinct routine on Monday, Wednesday, and Friday with rest days in between. The weekly plan shows which week is active along with today's scheduled routine as the only startable workout (or a rest day pointing to the next scheduled workout, crossing week boundaries smoothly), alongside a compact Monday-to-Sunday overview of that week's routines and statuses where other scheduled days can be opened to inspect their exercises and guides.
+- The app ships with predefined routines designed around the equipment available at home. Available equipment includes dumbbells, push-up handles, chest expander bands, ankle weights, and an exercise mat. The catalog defines 6 distinct routines (18 exercises total, 3 sets per exercise) covering full body, upper body, and lower body & core across two catalog variants.
+- By default, the plan schedules Monday, Wednesday, and Friday across a 2-week alternating cycle (Week 1 of 2 and Week 2 of 2). In Settings, the user can choose 1 to 7 training days per week; the app deterministically generates a repeating multi-week cycle (`lcm(6, daysPerWeek) / daysPerWeek` weeks) so consecutive training days rotate body parts evenly and weeks vary until the cycle loops. The weekly plan advances every Monday in the device's local time zone and shows which week of the cycle is active, today's scheduled routine as the only startable workout (or a rest day pointing to the next scheduled workout, crossing week boundaries smoothly), and a compact Monday-to-Sunday overview where other scheduled days can be opened to inspect their exercises and guides.
 - Completing all prescribed sets records the session in history and completes the planned routine the session started from. A session that starts Sunday and finishes Monday still belongs to the previous week's plan.
-- The user can repeat a routine after completing it. Each repeat is a separate history entry, and the planned routine is counted once for the week.
+- The user can repeat a routine after completing it. Each repeat is a separate history entry, and each scheduled occurrence of a routine is counted once for the week (including when a 7-day schedule places the same routine on both Monday and Sunday).
 
 ## Workout tracking and history
 
@@ -25,7 +25,14 @@ Workout Journal is a native Android app for following a weekly exercise plan at 
 
 ## Reminders
 
-- At 08:00 local time, send one daily Android notification if the current week's plan has pending routines. List the routines that are still pending at delivery time.
+- By default, send one daily Android notification at 08:00 local time if the current week's plan has pending routines. In Settings, the user can pick 0 or more whole hours (`00:00`–`23:00`) in local time; clearing all hours opts out and cancels scheduled alarms.
+- Each configured reminder hour checks the current week's plan at delivery time, lists every routine that is still pending in the selected language, suppresses delivery when the week's plan is complete, and delivers at most once per configured hour per local day.
+
+## Settings and localization
+
+- A top-level Settings screen lets the user configure app language (English or Spanish), weekly training days (1 to 7 days), and reminder hours (0 to 24 whole hours) without interrupting an active workout session.
+- Language changes apply immediately across all screens, routine/exercise names, offline exercise guides, date/weekday formats, and background reminder notifications while preserving existing saved workout history and weekly completion credit.
+- Settings persist locally across app restarts and device reboots with defaults of English, Monday/Wednesday/Friday, and `08:00`.
 
 ## Statistics
 

@@ -1,5 +1,6 @@
 package com.ablanco.workoutjournal
 
+import java.time.DayOfWeek
 import java.time.Duration
 import java.time.Instant
 import java.time.LocalDate
@@ -47,26 +48,26 @@ class DailyReminderTest {
     fun nextTriggerFollowsEightLocalAcrossDstSpringForwardAndFallBack() {
         // Europe/Madrid spring-forward: 2026-03-29 02:00 -> 03:00 (23h interval).
         val madridBeforeSpring = instant(LocalDate.of(2026, 3, 28), 8, 0, 0, madrid)
-        val madridSpringNext = nextReminderTrigger(madridBeforeSpring, madrid)
+        val madridSpringNext = checkNotNull(nextReminderTrigger(madridBeforeSpring, madrid))
         assertEquals(LocalDate.of(2026, 3, 29), madridSpringNext.atZone(madrid).toLocalDate())
         assertEquals(LocalTime.of(8, 0), madridSpringNext.atZone(madrid).toLocalTime())
         assertEquals(Duration.ofHours(23), Duration.between(madridBeforeSpring, madridSpringNext))
 
         // Europe/Madrid fall-back: 2026-10-25 03:00 -> 02:00 (25h interval).
         val madridBeforeFall = instant(LocalDate.of(2026, 10, 24), 8, 0, 0, madrid)
-        val madridFallNext = nextReminderTrigger(madridBeforeFall, madrid)
+        val madridFallNext = checkNotNull(nextReminderTrigger(madridBeforeFall, madrid))
         assertEquals(LocalDate.of(2026, 10, 25), madridFallNext.atZone(madrid).toLocalDate())
         assertEquals(LocalTime.of(8, 0), madridFallNext.atZone(madrid).toLocalTime())
         assertEquals(Duration.ofHours(25), Duration.between(madridBeforeFall, madridFallNext))
 
         // America/New_York spring-forward: 2026-03-08 (23h) and fall-back: 2026-11-01 (25h).
         val nyBeforeSpring = instant(LocalDate.of(2026, 3, 7), 8, 0, 0, newYork)
-        val nySpringNext = nextReminderTrigger(nyBeforeSpring, newYork)
+        val nySpringNext = checkNotNull(nextReminderTrigger(nyBeforeSpring, newYork))
         assertEquals(LocalTime.of(8, 0), nySpringNext.atZone(newYork).toLocalTime())
         assertEquals(Duration.ofHours(23), Duration.between(nyBeforeSpring, nySpringNext))
 
         val nyBeforeFall = instant(LocalDate.of(2026, 10, 31), 8, 0, 0, newYork)
-        val nyFallNext = nextReminderTrigger(nyBeforeFall, newYork)
+        val nyFallNext = checkNotNull(nextReminderTrigger(nyBeforeFall, newYork))
         assertEquals(LocalTime.of(8, 0), nyFallNext.atZone(newYork).toLocalTime())
         assertEquals(Duration.ofHours(25), Duration.between(nyBeforeFall, nyFallNext))
     }
@@ -84,14 +85,14 @@ class DailyReminderTest {
         val laNight = instant(weekOneTuesday, 22, 0, 0, losAngeles)
         assertEquals(
             instant(weekOneWednesday, 8, 0, 0, madrid),
-            nextReminderTrigger(laNight, madrid, lastNotifiedDate = weekOneTuesday),
+            nextReminderTrigger(laNight, madrid, notifiedSlots = setOf(ReminderSlot(weekOneTuesday, 8))),
         )
 
         // Westward jump WITHOUT prior notification today: 09:00 UTC (Dec 9) -> 04:00 NY (Dec 9) -> Dec 9 08:00 NY.
         val utcNine = instant(weekOneWednesday, 9, 0, 0, utc)
         assertEquals(
             instant(weekOneWednesday, 8, 0, 0, newYork),
-            nextReminderTrigger(utcNine, newYork, lastNotifiedDate = weekOneTuesday),
+            nextReminderTrigger(utcNine, newYork, notifiedSlots = setOf(ReminderSlot(weekOneTuesday, 8))),
         )
 
         // Westward jump AFTER notification today: notified at 08:00 UTC (Dec 9) -> move to NY (03:00 Dec 9)
@@ -99,7 +100,7 @@ class DailyReminderTest {
         val utcEight = instant(weekOneWednesday, 8, 0, 0, utc)
         assertEquals(
             instant(weekOneWednesday.plusDays(1), 8, 0, 0, newYork),
-            nextReminderTrigger(utcEight, newYork, lastNotifiedDate = weekOneWednesday),
+            nextReminderTrigger(utcEight, newYork, notifiedSlots = setOf(ReminderSlot(weekOneWednesday, 8))),
         )
 
         // Cross-dateline westward jump: notified Tue Dec 8 08:00 Tokyo -> LA Mon Dec 7 15:00
@@ -107,17 +108,17 @@ class DailyReminderTest {
         val tokyoTueEight = instant(weekOneTuesday, 8, 0, 0, tokyo)
         assertEquals(
             instant(weekOneWednesday, 8, 0, 0, losAngeles),
-            nextReminderTrigger(tokyoTueEight, losAngeles, lastNotifiedDate = weekOneTuesday),
+            nextReminderTrigger(tokyoTueEight, losAngeles, notifiedSlots = setOf(ReminderSlot(weekOneTuesday, 8))),
         )
     }
 
     @Test
     fun nextTriggerRecoversAfterManualClockRollbackFromFutureDate() {
         val now = instant(weekOneWednesday, 7, 0, 0, madrid)
-        val futureNotified = LocalDate.of(2027, 5, 1)
+        val futureNotified = setOf(ReminderSlot(LocalDate.of(2027, 5, 1), 8))
         assertEquals(
             instant(weekOneWednesday, 8, 0, 0, madrid),
-            nextReminderTrigger(now, madrid, lastNotifiedDate = futureNotified),
+            nextReminderTrigger(now, madrid, notifiedSlots = futureNotified),
         )
     }
 
@@ -127,16 +128,16 @@ class DailyReminderTest {
         val tooEarly = instant(weekOneWednesday, 7, 58, 59, madrid)
         val withinGrace = instant(weekOneWednesday, 7, 59, 0, madrid)
 
-        // Already notified today -> Skip(AlreadyNotifiedToday), schedule tomorrow 08:00.
+        // Already notified today -> Skip(AlreadyNotified), schedule tomorrow 08:00.
         val duplicate = evaluateReminder(
             sessions = emptyList(),
             now = eightAm.plusSeconds(120),
             zone = madrid,
-            lastNotifiedDate = weekOneWednesday,
+            notifiedSlots = setOf(ReminderSlot(weekOneWednesday, 8)),
         )
         assertEquals(
             ReminderDecision.Skip(
-                reason = SkipReason.AlreadyNotifiedToday,
+                reason = SkipReason.AlreadyNotified,
                 nextTrigger = instant(weekOneWednesday.plusDays(1), 8, 0, 0, madrid),
             ),
             duplicate,
@@ -147,7 +148,7 @@ class DailyReminderTest {
             sessions = emptyList(),
             now = tooEarly,
             zone = madrid,
-            lastNotifiedDate = weekOneTuesday,
+            notifiedSlots = setOf(ReminderSlot(weekOneTuesday, 8)),
         )
         assertEquals(
             ReminderDecision.Skip(
@@ -162,11 +163,12 @@ class DailyReminderTest {
             sessions = emptyList(),
             now = withinGrace,
             zone = madrid,
-            lastNotifiedDate = weekOneTuesday,
+            notifiedSlots = setOf(ReminderSlot(weekOneTuesday, 8)),
         )
         assertTrue(graceDeliver is ReminderDecision.Deliver)
         graceDeliver as ReminderDecision.Deliver
         assertEquals(weekOneWednesday, graceDeliver.date)
+        assertEquals(ReminderSlot(weekOneWednesday, 8), graceDeliver.slot)
         assertEquals(instant(weekOneWednesday.plusDays(1), 8, 0, 0, madrid), graceDeliver.nextTrigger)
 
         // Within 60s early grace when plan is complete -> Skip(PlanComplete) advancing to tomorrow 08:00.
@@ -179,7 +181,7 @@ class DailyReminderTest {
             sessions = allDone,
             now = withinGrace,
             zone = madrid,
-            lastNotifiedDate = weekOneTuesday,
+            notifiedSlots = setOf(ReminderSlot(weekOneTuesday, 8)),
         )
         assertEquals(
             ReminderDecision.Skip(
@@ -194,7 +196,7 @@ class DailyReminderTest {
             sessions = emptyList(),
             now = instant(weekOneWednesday.plusDays(1), 8, 0, 0, madrid),
             zone = madrid,
-            lastNotifiedDate = weekOneWednesday,
+            notifiedSlots = setOf(ReminderSlot(weekOneWednesday, 8)),
         )
         assertTrue(nextDay is ReminderDecision.Deliver)
         assertEquals(weekOneWednesday.plusDays(1), (nextDay as ReminderDecision.Deliver).date)
@@ -207,7 +209,7 @@ class DailyReminderTest {
         val friEight = instant(weekOneFriday, 8, 0, 0, madrid)
 
         // 0 of 3 completed on Wednesday (training day): all 3 listed, Wednesday marked (Today).
-        val threePending = evaluateReminder(emptyList(), wedEight, madrid, null) as ReminderDecision.Deliver
+        val threePending = evaluateReminder(emptyList(), wedEight, madrid) as ReminderDecision.Deliver
         assertEquals(listOf(fullBody, upperBody, lowerBodyCore), threePending.content.pendingRoutines)
         assertEquals("3 routines pending this week", threePending.content.title)
         assertEquals(
@@ -223,7 +225,7 @@ class DailyReminderTest {
 
         // 1 of 3 completed on Tuesday (rest day): 2 listed, no (Today) marker.
         val monDone = listOf(completedSession(fullBody, weekOneMonday, id = 1))
-        val twoPending = evaluateReminder(monDone, tueEight, madrid, null) as ReminderDecision.Deliver
+        val twoPending = evaluateReminder(monDone, tueEight, madrid) as ReminderDecision.Deliver
         assertEquals(listOf(upperBody, lowerBodyCore), twoPending.content.pendingRoutines)
         assertEquals("2 routines pending this week", twoPending.content.title)
         assertEquals("Upper body push & pull, Lower body & core", twoPending.content.summary)
@@ -235,7 +237,7 @@ class DailyReminderTest {
 
         // 2 of 3 completed on Friday (training day): 1 listed with singular title and (Today).
         val twoDone = monDone + completedSession(upperBody, weekOneWednesday, id = 2)
-        val onePending = evaluateReminder(twoDone, friEight, madrid, null) as ReminderDecision.Deliver
+        val onePending = evaluateReminder(twoDone, friEight, madrid) as ReminderDecision.Deliver
         assertEquals(listOf(lowerBodyCore), onePending.content.pendingRoutines)
         assertEquals("1 routine pending this week", onePending.content.title)
         assertEquals("Lower body & core", onePending.content.summary)
@@ -243,7 +245,7 @@ class DailyReminderTest {
 
         // 3 of 3 completed: suppressed.
         val allDone = twoDone + completedSession(lowerBodyCore, weekOneFriday, id = 3)
-        val suppressed = evaluateReminder(allDone, friEight, madrid, null)
+        val suppressed = evaluateReminder(allDone, friEight, madrid)
         assertEquals(
             ReminderDecision.Skip(
                 reason = SkipReason.PlanComplete,
@@ -286,7 +288,6 @@ class DailyReminderTest {
             sessions = sessions,
             now = instant(weekOneFriday, 8, 0, 0, madrid),
             zone = madrid,
-            lastNotifiedDate = null,
         ) as ReminderDecision.Deliver
 
         assertEquals(listOf(upperBody, lowerBodyCore), decision.content.pendingRoutines)
@@ -306,7 +307,6 @@ class DailyReminderTest {
             sessions = weekOneComplete,
             now = instant(weekOneSunday, 8, 0, 0, madrid),
             zone = madrid,
-            lastNotifiedDate = null,
         )
         assertTrue(sundayDecision is ReminderDecision.Skip)
         assertEquals(SkipReason.PlanComplete, (sundayDecision as ReminderDecision.Skip).reason)
@@ -316,7 +316,7 @@ class DailyReminderTest {
             sessions = weekOneComplete,
             now = instant(weekTwoMonday, 8, 0, 0, madrid),
             zone = madrid,
-            lastNotifiedDate = weekOneSunday,
+            notifiedSlots = setOf(ReminderSlot(weekOneSunday, 8)),
         ) as ReminderDecision.Deliver
         assertEquals(
             listOf(fullBodyStability, upperBodyShoulders, lowerBodyGlutesCore),
@@ -332,6 +332,306 @@ class DailyReminderTest {
                 "Wednesday · Upper body shoulders & arms\n" +
                 "Friday · Glutes, legs & core",
             mondayDecision.content.expandedText,
+        )
+    }
+
+    @Test
+    fun optingOutWithEmptyReminderHoursCancelsAlarmsAndSkipsDbReads() = runBlocking {
+        var dbReads = 0
+        val store = FakeReminderStateStore()
+        val scheduler = FakeReminderAlarmScheduler()
+        val notifier = FakeReminderNotifier()
+        val optedOutSettings = AppSettings(reminderHours = emptySet())
+
+        assertNull(nextReminderTrigger(instant(weekOneMonday, 7, 0, 0, madrid), madrid, reminderHours = emptySet()))
+        assertEquals(
+            ReminderDecision.Skip(SkipReason.OptedOut, nextTrigger = null),
+            evaluateReminder(
+                sessions = emptyList(),
+                now = instant(weekOneMonday, 8, 0, 0, madrid),
+                zone = madrid,
+                reminderHours = emptySet(),
+            ),
+        )
+
+        val coordinator = DailyReminderCoordinator(
+            loadSessions = {
+                dbReads += 1
+                emptyList()
+            },
+            store = store,
+            scheduler = scheduler,
+            notifier = notifier,
+            canNotify = { true },
+            loadSettings = { optedOutSettings },
+            now = { instant(weekOneMonday, 8, 0, 0, madrid) },
+            zone = { madrid },
+        )
+
+        assertNull(coordinator.sync(forceReschedule = true))
+        assertNull(coordinator.handleTrigger())
+        assertEquals(2, scheduler.cancelCalls)
+        assertTrue(scheduler.scheduledTriggers.isEmpty())
+        assertTrue(notifier.shown.isEmpty())
+        assertEquals(0, dbReads)
+        assertTrue(store.notifiedSlots().isEmpty())
+    }
+
+    @Test
+    fun multipleReminderHoursChainWithinDayAcrossMidnightAndDeduplicatePerSlot() = runBlocking {
+        val hours = setOf(7, 13, 20)
+        val settings = AppSettings(reminderHours = hours)
+        var currentNow = instant(weekOneMonday, 6, 30, 0, madrid)
+        val store = FakeReminderStateStore()
+        val scheduler = FakeReminderAlarmScheduler()
+        val notifier = FakeReminderNotifier()
+        val coordinator = DailyReminderCoordinator(
+            loadSessions = { emptyList() },
+            store = store,
+            scheduler = scheduler,
+            notifier = notifier,
+            canNotify = { true },
+            loadSettings = { settings },
+            now = { currentNow },
+            zone = { madrid },
+        )
+
+        // Initial sync at 06:30 schedules 07:00.
+        assertEquals(instant(weekOneMonday, 7, 0, 0, madrid), coordinator.sync())
+
+        // 07:00 fires -> delivers and chains to 13:00.
+        currentNow = instant(weekOneMonday, 7, 0, 0, madrid)
+        val seven = coordinator.handleTrigger() as ReminderDecision.Deliver
+        assertEquals(ReminderSlot(weekOneMonday, 7), seven.slot)
+        assertEquals(instant(weekOneMonday, 13, 0, 0, madrid), seven.nextTrigger)
+
+        // Retry at 07:05 is deduplicated and keeps 13:00 armed.
+        currentNow = instant(weekOneMonday, 7, 5, 0, madrid)
+        val sevenRetry = coordinator.handleTrigger() as ReminderDecision.Skip
+        assertEquals(SkipReason.AlreadyNotified, sevenRetry.reason)
+        assertEquals(instant(weekOneMonday, 13, 0, 0, madrid), sevenRetry.nextTrigger)
+
+        // 13:00 fires -> delivers and chains to 20:00.
+        currentNow = instant(weekOneMonday, 13, 0, 0, madrid)
+        val thirteen = coordinator.handleTrigger() as ReminderDecision.Deliver
+        assertEquals(ReminderSlot(weekOneMonday, 13), thirteen.slot)
+        assertEquals(instant(weekOneMonday, 20, 0, 0, madrid), thirteen.nextTrigger)
+
+        // 20:00 fires -> delivers and chains across midnight to Tuesday 07:00.
+        currentNow = instant(weekOneMonday, 20, 0, 0, madrid)
+        val twenty = coordinator.handleTrigger() as ReminderDecision.Deliver
+        assertEquals(ReminderSlot(weekOneMonday, 20), twenty.slot)
+        assertEquals(instant(weekOneTuesday, 7, 0, 0, madrid), twenty.nextTrigger)
+        assertEquals(3, notifier.shown.size)
+        assertEquals(
+            setOf(
+                ReminderSlot(weekOneMonday, 7),
+                ReminderSlot(weekOneMonday, 13),
+                ReminderSlot(weekOneMonday, 20),
+            ),
+            store.notifiedSlots(),
+        )
+    }
+
+    @Test
+    fun dstSpringForwardCollisionAndFallBackHourDeliverOnceWithoutLooping() = runBlocking {
+        // Europe/Madrid spring-forward: 2026-03-29 02:00 jumps to 03:00.
+        // Both hour 2 and hour 3 map to 03:00+02:00.
+        val springDay = LocalDate.of(2026, 3, 29)
+        val springHours = setOf(2, 3)
+        val earlyGraceNow = ZonedDateTime.of(springDay, LocalTime.of(1, 59, 30), madrid).toInstant()
+        val store = FakeReminderStateStore()
+        val scheduler = FakeReminderAlarmScheduler()
+        val notifier = FakeReminderNotifier()
+        var currentNow = earlyGraceNow
+        val coordinator = DailyReminderCoordinator(
+            loadSessions = { emptyList() },
+            store = store,
+            scheduler = scheduler,
+            notifier = notifier,
+            canNotify = { true },
+            loadSettings = { AppSettings(reminderHours = springHours) },
+            now = { currentNow },
+            zone = { madrid },
+        )
+
+        // Firing within early grace delivers once and advances directly to next day 02:00.
+        val springDeliver = coordinator.handleTrigger() as ReminderDecision.Deliver
+        val expectedNextDay = instant(springDay.plusDays(1), 2, 0, 0, madrid)
+        assertEquals(expectedNextDay, springDeliver.nextTrigger)
+        assertEquals(1, notifier.shown.size)
+
+        // Syncing 10 seconds later (still before 03:00+02:00) must NOT re-arm the collapsed 02:00/03:00 instant.
+        currentNow = earlyGraceNow.plusSeconds(10)
+        assertEquals(expectedNextDay, coordinator.sync())
+
+        // Duplicate trigger at 03:00:05+02:00 is deduplicated.
+        currentNow = ZonedDateTime.of(springDay, LocalTime.of(3, 0, 5), madrid).toInstant()
+        val springDup = coordinator.handleTrigger() as ReminderDecision.Skip
+        assertEquals(SkipReason.AlreadyNotified, springDup.reason)
+        assertEquals(expectedNextDay, springDup.nextTrigger)
+        assertEquals(1, notifier.shown.size)
+
+        // Europe/Madrid fall-back: 2026-10-25 has two 02:00 local times (+02:00 and +01:00).
+        val fallDay = LocalDate.of(2026, 10, 25)
+        val firstTwoAm = ZonedDateTime.of(fallDay, LocalTime.of(2, 0), madrid).toInstant()
+        val secondTwoAm = firstTwoAm.plus(Duration.ofHours(1))
+        val fallFirst = evaluateReminder(
+            sessions = emptyList(),
+            now = firstTwoAm,
+            zone = madrid,
+            reminderHours = setOf(2),
+        ) as ReminderDecision.Deliver
+        assertEquals(ReminderSlot(fallDay, 2), fallFirst.slot)
+        assertEquals(instant(fallDay.plusDays(1), 2, 0, 0, madrid), fallFirst.nextTrigger)
+
+        val fallSecond = evaluateReminder(
+            sessions = emptyList(),
+            now = secondTwoAm,
+            zone = madrid,
+            notifiedSlots = setOf(fallFirst.slot),
+            reminderHours = setOf(2),
+        ) as ReminderDecision.Skip
+        assertEquals(SkipReason.AlreadyNotified, fallSecond.reason)
+        assertEquals(instant(fallDay.plusDays(1), 2, 0, 0, madrid), fallSecond.nextTrigger)
+    }
+
+    @Test
+    fun midnightEarlyGraceEvaluatesNextDaysWeekWhileOverdueOvernightAlarmEvaluatesCurrentWeek() {
+        // Complete all of Week 1.
+        val weekOneComplete = listOf(
+            completedSession(fullBody, weekOneMonday, id = 1),
+            completedSession(upperBody, weekOneWednesday, id = 2),
+            completedSession(lowerBodyCore, weekOneFriday, id = 3),
+        )
+
+        // Midnight early grace: Sunday 23:59:30 for Monday 00:00 must evaluate Monday's Week 2 plan!
+        val sundayAlmostMidnight = instant(weekOneSunday, 23, 59, 30, madrid)
+        val graceDecision = evaluateReminder(
+            sessions = weekOneComplete,
+            now = sundayAlmostMidnight,
+            zone = madrid,
+            reminderHours = setOf(0),
+        ) as ReminderDecision.Deliver
+        assertEquals(ReminderSlot(weekTwoMonday, 0), graceDecision.slot)
+        assertEquals(
+            listOf(fullBodyStability, upperBodyShoulders, lowerBodyGlutesCore),
+            graceDecision.content.pendingRoutines,
+        )
+        assertTrue(graceDecision.content.expandedText.contains("Monday (Today) · Full body stability"))
+        assertEquals(instant(weekTwoMonday.plusDays(1), 0, 0, 0, madrid), graceDecision.nextTrigger)
+
+        // Overdue overnight inexact alarm: Sunday 23:00 firing 90 min late at Monday 00:30
+        // must evaluate the current (Monday Week 2) plan, not Sunday's completed Week 1 plan.
+        val mondayHalfPastMidnight = instant(weekTwoMonday, 0, 30, 0, madrid)
+        val overdueDecision = evaluateReminder(
+            sessions = weekOneComplete,
+            now = mondayHalfPastMidnight,
+            zone = madrid,
+            reminderHours = setOf(23),
+        ) as ReminderDecision.Deliver
+        assertEquals(ReminderSlot(weekOneSunday, 23), overdueDecision.slot)
+        assertEquals(
+            listOf(fullBodyStability, upperBodyShoulders, lowerBodyGlutesCore),
+            overdueDecision.content.pendingRoutines,
+        )
+        assertTrue(overdueDecision.content.expandedText.contains("Monday (Today) · Full body stability"))
+        assertEquals(instant(weekTwoMonday, 23, 0, 0, madrid), overdueDecision.nextTrigger)
+    }
+
+    @Test
+    fun syncDropsOverdueAlarmWhenNewerConfiguredHourPasses() = runBlocking {
+        val hours = setOf(8, 9)
+        val store = FakeReminderStateStore()
+        val scheduler = FakeReminderAlarmScheduler()
+        var currentNow = instant(weekOneWednesday, 7, 30, 0, madrid)
+        val coordinator = DailyReminderCoordinator(
+            loadSessions = { emptyList() },
+            store = store,
+            scheduler = scheduler,
+            notifier = FakeReminderNotifier(),
+            canNotify = { true },
+            loadSettings = { AppSettings(reminderHours = hours) },
+            now = { currentNow },
+            zone = { madrid },
+        )
+
+        val todayEight = instant(weekOneWednesday, 8, 0, 0, madrid)
+        val tomorrowEight = instant(weekOneWednesday.plusDays(1), 8, 0, 0, madrid)
+        assertEquals(todayEight, coordinator.sync())
+
+        // At 08:20, 08:00 is still the latest due slot -> preserve overdue alarm.
+        currentNow = instant(weekOneWednesday, 8, 20, 0, madrid)
+        assertEquals(todayEight, coordinator.sync())
+        assertEquals(1, scheduler.scheduledTriggers.size)
+
+        // At 09:05, 09:00 has passed -> do NOT cling to stale 08:00; reschedule to tomorrow 08:00.
+        currentNow = instant(weekOneWednesday, 9, 5, 0, madrid)
+        assertEquals(tomorrowEight, coordinator.sync())
+        assertEquals(2, scheduler.scheduledTriggers.size)
+        assertEquals(tomorrowEight, scheduler.scheduledTriggers.last())
+    }
+
+    @Test
+    fun sevenDayScheduleAndSpanishLanguageWorkInClosedAppReminders() = runBlocking {
+        val allDays = DayOfWeek.entries.toSet()
+        // Week 1 of 6 (k=7) schedules fullBody on Monday AND Sunday.
+        // Completing Monday leaves Sunday's fullBody (and Tue..Sat) pending.
+        val monDone = listOf(completedSession(fullBody, weekOneMonday, id = 1))
+        val settings = AppSettings(
+            language = AppLanguage.Es,
+            trainingDays = allDays,
+            reminderHours = setOf(18),
+        )
+        val store = FakeReminderStateStore()
+        val scheduler = FakeReminderAlarmScheduler()
+        val notifier = FakeReminderNotifier()
+        val coordinator = DailyReminderCoordinator(
+            loadSessions = { monDone },
+            store = store,
+            scheduler = scheduler,
+            notifier = notifier,
+            canNotify = { true },
+            loadSettings = { settings },
+            now = { instant(weekOneSunday, 18, 0, 0, madrid) },
+            zone = { madrid },
+        )
+
+        val decision = coordinator.handleTrigger() as ReminderDecision.Deliver
+        assertEquals(6, decision.content.pendingRoutines.size)
+        assertEquals("6 rutinas pendientes esta semana", decision.content.title)
+        assertTrue(decision.content.expandedText.contains("Domingo (Hoy) · Fuerza de cuerpo completo"))
+        assertEquals(1, notifier.shown.size)
+    }
+
+    @Test
+    fun reminderSlotCodecMigratesLegacyDateAndPrunesOldEntries() {
+        // Legacy migration: absent notified_slots + existing last_notified_date -> hour 8 slot.
+        assertEquals(
+            setOf(ReminderSlot(weekOneWednesday, 8)),
+            decodeLegacyReminderSlots(rawSlots = null, legacyDate = "2026-12-09"),
+        )
+        assertEquals(emptySet<ReminderSlot>(), decodeLegacyReminderSlots(rawSlots = null, legacyDate = "bad-date"))
+        // Once notified_slots key exists (even empty), legacy date is ignored.
+        assertEquals(emptySet<ReminderSlot>(), decodeLegacyReminderSlots(rawSlots = "", legacyDate = "2026-12-09"))
+
+        val slots = setOf(
+            ReminderSlot(weekOneMonday.minusDays(5), 8),
+            ReminderSlot(weekOneMonday, 7),
+            ReminderSlot(weekOneMonday, 20),
+            ReminderSlot(weekOneWednesday, 8),
+        )
+        val encoded = encodeReminderSlots(slots)
+        assertEquals(slots, decodeReminderSlots(encoded))
+
+        val pruned = pruneReminderSlots(slots, anchorDate = weekOneWednesday)
+        assertEquals(
+            setOf(
+                ReminderSlot(weekOneMonday, 7),
+                ReminderSlot(weekOneMonday, 20),
+                ReminderSlot(weekOneWednesday, 8),
+            ),
+            pruned,
         )
     }
 
@@ -360,11 +660,11 @@ class DailyReminderTest {
         assertTrue(scheduler.scheduledTriggers.isEmpty())
         assertTrue(notifier.shown.isEmpty())
         assertEquals(0, dbReads)
-        assertNull(store.lastNotifiedDate())
+        assertTrue(store.notifiedSlots().isEmpty())
     }
 
     @Test
-    fun coordinatorRevokedAtNotifyTimeCancelsAlarmWithoutRecordingNotifiedDate() = runBlocking {
+    fun coordinatorRevokedAtNotifyTimeCancelsAlarmWithoutRecordingNotifiedSlot() = runBlocking {
         val store = FakeReminderStateStore()
         val scheduler = FakeReminderAlarmScheduler()
         val notifier = FakeReminderNotifier(allowShow = false)
@@ -381,11 +681,11 @@ class DailyReminderTest {
         assertNull(coordinator.handleTrigger())
         assertEquals(1, scheduler.cancelCalls)
         assertTrue(scheduler.scheduledTriggers.isEmpty())
-        assertNull(store.lastNotifiedDate())
+        assertTrue(store.notifiedSlots().isEmpty())
     }
 
     @Test
-    fun coordinatorDeliversAtMostOncePerDayAcrossConcurrentAndRetriedTriggers() = runBlocking {
+    fun coordinatorDeliversAtMostOncePerSlotAcrossConcurrentAndRetriedTriggers() = runBlocking {
         val dao = FakeSessionDao()
         var dbReads = 0
         val gate = CompletableDeferred<Unit>()
@@ -422,10 +722,10 @@ class DailyReminderTest {
         }
 
         assertTrue(first is ReminderDecision.Deliver)
-        assertEquals(SkipReason.AlreadyNotifiedToday, (second as ReminderDecision.Skip).reason)
+        assertEquals(SkipReason.AlreadyNotified, (second as ReminderDecision.Skip).reason)
         assertEquals(1, notifier.shown.size)
         assertEquals(1, dbReads)
-        assertEquals(weekOneMonday, store.lastNotifiedDate())
+        assertEquals(setOf(ReminderSlot(weekOneMonday, 8)), store.notifiedSlots())
         assertEquals(instant(weekOneTuesday, 8, 0, 0, madrid), scheduler.scheduledTriggers.last())
 
         // A later sync or retry on the same local day (even after a westward timezone shift) does not notify again.
@@ -433,7 +733,7 @@ class DailyReminderTest {
         val syncTrigger = coordinator.sync()
         assertEquals(instant(weekOneTuesday, 8, 0, 0, madrid), syncTrigger)
         val retry = coordinator.handleTrigger() as ReminderDecision.Skip
-        assertEquals(SkipReason.AlreadyNotifiedToday, retry.reason)
+        assertEquals(SkipReason.AlreadyNotified, retry.reason)
         assertEquals(1, notifier.shown.size)
         assertEquals(1, dbReads)
     }
@@ -467,7 +767,7 @@ class DailyReminderTest {
         val expectedNext = instant(weekOneFriday.plusDays(1), 8, 0, 0, madrid)
         assertEquals(expectedNext, scheduler.scheduledTriggers.single())
         assertEquals(expectedNext.toEpochMilli(), store.lastScheduledTriggerMillis())
-        assertNull(store.lastNotifiedDate())
+        assertTrue(store.notifiedSlots().isEmpty())
     }
 
     @Test
@@ -494,7 +794,7 @@ class DailyReminderTest {
 
         assertEquals("database busy", thrown?.message)
         assertTrue(notifier.shown.isEmpty())
-        assertNull(store.lastNotifiedDate())
+        assertTrue(store.notifiedSlots().isEmpty())
         val expectedTomorrow = instant(weekOneWednesday.plusDays(1), 8, 0, 0, madrid)
         assertEquals(expectedTomorrow, scheduler.scheduledTriggers.single())
         assertEquals(expectedTomorrow.toEpochMilli(), store.lastScheduledTriggerMillis())
@@ -524,7 +824,7 @@ class DailyReminderTest {
 
         assertEquals("notification binder failed", thrown?.message)
         assertTrue(notifier.shown.isEmpty())
-        assertNull(store.lastNotifiedDate())
+        assertTrue(store.notifiedSlots().isEmpty())
         val expectedTomorrow = instant(weekOneWednesday.plusDays(1), 8, 0, 0, madrid)
         assertEquals(expectedTomorrow, scheduler.scheduledTriggers.single())
         assertEquals(expectedTomorrow.toEpochMilli(), store.lastScheduledTriggerMillis())
@@ -636,7 +936,7 @@ class DailyReminderTest {
         assertEquals(SkipReason.BeforeScheduledTime, decision.reason)
         assertEquals(0, dbReads)
         assertTrue(notifier.shown.isEmpty())
-        assertNull(store.lastNotifiedDate())
+        assertTrue(store.notifiedSlots().isEmpty())
         assertEquals(instant(weekOneWednesday, 8, 0, 0, madrid), scheduler.scheduledTriggers.single())
     }
 
@@ -677,7 +977,7 @@ class DailyReminderTest {
         // Stale alarm firing at 08:00 EST on the same calendar day is deduplicated without hitting DB.
         currentNow = instant(weekOneWednesday, 8, 0, 0, newYork)
         val duplicate = coordinator.handleTrigger() as ReminderDecision.Skip
-        assertEquals(SkipReason.AlreadyNotifiedToday, duplicate.reason)
+        assertEquals(SkipReason.AlreadyNotified, duplicate.reason)
         assertEquals(1, notifier.shown.size)
         assertEquals(1, dbReads)
 
@@ -725,12 +1025,14 @@ class DailyReminderTest {
     }
 
     private class FakeReminderStateStore(
-        private var lastDate: LocalDate? = null,
+        initialSlots: Set<ReminderSlot> = emptySet(),
         private var lastScheduledMillis: Long? = null,
     ) : ReminderStateStore {
-        override fun lastNotifiedDate(): LocalDate? = lastDate
-        override fun recordNotifiedDate(date: LocalDate) {
-            lastDate = date
+        private var slots: Set<ReminderSlot> = initialSlots
+
+        override fun notifiedSlots(): Set<ReminderSlot> = slots
+        override fun recordNotifiedSlot(slot: ReminderSlot) {
+            slots = pruneReminderSlots(slots + slot, slot.date)
         }
 
         override fun lastScheduledTriggerMillis(): Long? = lastScheduledMillis
