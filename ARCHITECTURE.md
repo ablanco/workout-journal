@@ -150,12 +150,13 @@ User preferences (`language`, `trainingDays`, `reminderTimes`, `intensityLevel`)
 - Today's in-progress `RoutineCard` and active weekly overview item render `active.routine` via `todayCardRoutine` / `plannedDayRoutine` so manual changes in Settings update upcoming routines immediately without altering the in-progress workout's displayed targets.
 
 ### Background Daily Reminders
-- Pure planning logic in `DailyReminder.kt` computes the next alarm instant across all configured `ReminderTime` slots, checks whether any routine remains pending for the current week, and deduplicates notifications per `(localDate, reminderTime)` slot.
+- Pure planning logic in `DailyReminder.kt` computes the next alarm instant across all configured `ReminderTime` slots, checks whether any routine remains pending for the current week, deduplicates notifications per `(localDate, reminderTime)` slot, and resolves delayed same-day deliveries using the alarm's `scheduledTrigger` without risking early-wake misfires.
 - `AndroidDailyReminder.kt` bridges this to Android:
-  - Uses `AlarmManager.setAndAllowWhileIdle(RTC_WAKEUP, ...)` for the single next upcoming trigger and reschedules after firing.
-  - `DailyReminderReceiver` handles `ACTION_DAILY_REMINDER` plus `BOOT_COMPLETED`, `TIMEZONE_CHANGED`, `TIME_SET`, and `MY_PACKAGE_REPLACED` using `goAsync()` on `JournalApp.applicationScope`, serialized through a coroutine `Mutex`.
-  - `SharedPrefsReminderStore` writes slot state with `commit = true` on `Dispatchers.IO` before `pendingResult.finish()` so broadcasts don't lose deduplication state if the process is reclaimed.
-  - Missing `POST_NOTIFICATIONS` permission degrades gracefully: workouts remain fully usable and Settings exposes a direct permission/settings prompt.
+  - Declares `USE_EXACT_ALARM` and schedules the single next upcoming trigger with `AlarmManager.setExactAndAllowWhileIdle(RTC_WAKEUP, ...)` when `canScheduleExactAlarms()` is true (falling back to `setAndAllowWhileIdle(...)` otherwise), attaching `EXTRA_SCHEDULED_TRIGGER_MILLIS` to the broadcast `PendingIntent` and rescheduling after firing.
+  - `DailyReminderCoordinator.sync` verifies both `hasScheduledAlarm()` (`PendingIntent.FLAG_NO_CREATE != null`) and exact-alarm capability before preserving an overdue alarm, recovering cleanly if the OS cleared alarms.
+  - `DailyReminderReceiver` handles `ACTION_DAILY_REMINDER` plus `BOOT_COMPLETED`, `TIMEZONE_CHANGED`, `TIME_SET`, `MY_PACKAGE_REPLACED`, and `SCHEDULE_EXACT_ALARM_PERMISSION_STATE_CHANGED` using `goAsync()` on `JournalApp.applicationScope`, serialized through a coroutine `Mutex`.
+  - `SharedPrefsReminderStore` writes slot and scheduling state with `commit = true` on `Dispatchers.IO` before `pendingResult.finish()` so broadcasts don't lose deduplication state if the process is reclaimed.
+  - Missing `POST_NOTIFICATIONS` permission or a disabled notification channel degrades gracefully: workouts remain fully usable and Settings exposes a direct permission/settings prompt.
 
 ### Localization & Custom Vector Art
 - All UI strings are typed Kotlin properties/functions on `AppStrings` (`EnglishStrings` / `SpanishStrings`) delivered via `LocalAppStrings`, avoiding Android resource-configuration reloads on in-app language switches.

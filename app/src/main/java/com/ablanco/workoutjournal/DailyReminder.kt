@@ -183,6 +183,15 @@ private fun candidateTriggerSlots(
     }
 }
 
+private fun isSlotNotified(
+    candidate: TriggerSlot,
+    notifiedSlots: Set<ReminderSlot>,
+    zone: ZoneId,
+): Boolean = candidate.slot in notifiedSlots || notifiedSlots.any {
+    it.date == candidate.slot.date &&
+        localReminderInstant(it.date, it.time, zone) == candidate.trigger
+}
+
 private fun activeSlotAt(
     now: Instant,
     zone: ZoneId,
@@ -200,11 +209,7 @@ private fun activeSlotAt(
 
     val slotOrder = compareBy<TriggerSlot>({ it.trigger }, { it.slot })
     val unnotified = inWindow.filter { candidate ->
-        candidate.slot !in notifiedSlots &&
-            notifiedSlots.none {
-                it.date == candidate.slot.date &&
-                    localReminderInstant(it.date, it.time, zone) == candidate.trigger
-            }
+        !isSlotNotified(candidate, notifiedSlots, zone)
     }
     // Prefer an already-due unnotified slot over a future early-grace slot (e.g. 08:00 vs 08:01 at 08:00:00).
     unnotified
@@ -220,6 +225,42 @@ private fun activeSlotAt(
 
     // Otherwise fall back to the latest already-notified slot in window so caller reports AlreadyNotified.
     return inWindow.maxWithOrNull(slotOrder)
+}
+
+private fun resolveTriggerSlot(
+    now: Instant,
+    zone: ZoneId,
+    reminderTimes: Set<ReminderTime>,
+    notifiedSlots: Set<ReminderSlot>,
+    scheduledTrigger: Instant?,
+): TriggerSlot? {
+    if (scheduledTrigger != null) {
+        val today = now.atZone(zone).toLocalDate()
+        val graceCutoff = now.plus(EARLY_DELIVERY_GRACE)
+        val overdueFloor = now.minus(INEXACT_OVERDUE_WINDOW)
+        val matchingScheduled = candidateTriggerSlots(
+            dates = listOf(today.minusDays(1), today, today.plusDays(1)),
+            reminderTimes = reminderTimes,
+            zone = zone,
+        ).filter { it.trigger == scheduledTrigger }
+        if (matchingScheduled.isNotEmpty()) {
+            // If this specific scheduled alarm fired too early, do not misfire an older slot.
+            if (scheduledTrigger.isAfter(graceCutoff)) return null
+            // Deliver any scheduled slot for today even if delayed beyond INEXACT_OVERDUE_WINDOW,
+            // early-grace slots for tomorrow, or overnight slots still within INEXACT_OVERDUE_WINDOW.
+            val eligible = matchingScheduled.filter { candidate ->
+                !candidate.slot.date.isBefore(today) || candidate.trigger.isAfter(overdueFloor)
+            }
+            if (eligible.isNotEmpty()) {
+                val slotOrder = compareBy<TriggerSlot>({ it.trigger }, { it.slot })
+                val unnotified = eligible.filter { candidate ->
+                    !isSlotNotified(candidate, notifiedSlots, zone)
+                }
+                return unnotified.minWithOrNull(slotOrder) ?: eligible.maxWithOrNull(slotOrder)
+            }
+        }
+    }
+    return activeSlotAt(now, zone, reminderTimes, notifiedSlots)
 }
 
 private fun latestDueSlotAtOrBefore(
@@ -242,21 +283,19 @@ private fun checkPreDeliverySkip(
     zone: ZoneId,
     reminderTimes: Set<ReminderTime>,
     notifiedSlots: Set<ReminderSlot>,
+    scheduledTrigger: Instant? = null,
 ): Pair<TriggerSlot?, ReminderDecision.Skip?> {
     if (reminderTimes.isEmpty()) {
         return null to ReminderDecision.Skip(SkipReason.OptedOut, nextTrigger = null)
     }
-    val active = activeSlotAt(now, zone, reminderTimes, notifiedSlots)
+    val active = resolveTriggerSlot(now, zone, reminderTimes, notifiedSlots, scheduledTrigger)
     if (active == null) {
         return null to ReminderDecision.Skip(
             reason = SkipReason.BeforeScheduledTime,
             nextTrigger = nextReminderTrigger(now, zone, reminderTimes, notifiedSlots),
         )
     }
-    val alreadyNotified = active.slot in notifiedSlots || notifiedSlots.any {
-        it.date == active.slot.date && localReminderInstant(it.date, it.time, zone) == active.trigger
-    }
-    if (alreadyNotified) {
+    if (isSlotNotified(active, notifiedSlots, zone)) {
         val after = maxOf(now, active.trigger)
         return active to ReminderDecision.Skip(
             reason = SkipReason.AlreadyNotified,
@@ -274,8 +313,15 @@ fun evaluateReminder(
     reminderTimes: Set<ReminderTime> = DEFAULT_REMINDER_TIMES,
     trainingDays: Set<DayOfWeek> = DEFAULT_TRAINING_DAYS,
     language: AppLanguage = AppLanguage.En,
+    scheduledTrigger: Instant? = null,
 ): ReminderDecision {
-    val (active, preSkip) = checkPreDeliverySkip(now, zone, reminderTimes, notifiedSlots)
+    val (active, preSkip) = checkPreDeliverySkip(
+        now = now,
+        zone = zone,
+        reminderTimes = reminderTimes,
+        notifiedSlots = notifiedSlots,
+        scheduledTrigger = scheduledTrigger,
+    )
     if (preSkip != null) return preSkip
     val due = checkNotNull(active)
     val after = maxOf(now, due.trigger)
@@ -303,11 +349,15 @@ interface ReminderStateStore {
     fun recordNotifiedSlot(slot: ReminderSlot)
     fun lastScheduledTriggerMillis(): Long?
     fun recordScheduledTriggerMillis(triggerMillis: Long?)
+    fun lastScheduledWasExact(): Boolean = false
+    fun recordScheduledWasExact(exact: Boolean) = Unit
 }
 
 interface ReminderAlarmScheduler {
     fun schedule(triggerAt: Instant)
     fun cancel()
+    fun hasScheduledAlarm(): Boolean = true
+    fun canScheduleExactAlarms(): Boolean = false
 }
 
 interface ReminderNotifier {
@@ -327,13 +377,16 @@ class DailyReminderCoordinator(
     private val mutex: Mutex = Mutex(),
 ) {
     private fun scheduleAndRecord(trigger: Instant) {
+        val exact = scheduler.canScheduleExactAlarms()
         scheduler.schedule(trigger)
         store.recordScheduledTriggerMillis(trigger.toEpochMilli())
+        store.recordScheduledWasExact(exact)
     }
 
     private fun cancelAndClear() {
         scheduler.cancel()
         store.recordScheduledTriggerMillis(null)
+        store.recordScheduledWasExact(false)
     }
 
     suspend fun sync(forceReschedule: Boolean = false): Instant? = mutex.withLock {
@@ -346,8 +399,11 @@ class DailyReminderCoordinator(
         val currentZone = zone()
         val notifiedSlots = store.notifiedSlots()
         val latestDue = latestDueSlotAtOrBefore(currentNow, currentZone, settings.reminderTimes)
+        val exactCapabilityMatches = !scheduler.canScheduleExactAlarms() || store.lastScheduledWasExact()
         if (
             !forceReschedule &&
+            scheduler.hasScheduledAlarm() &&
+            exactCapabilityMatches &&
             latestDue != null &&
             latestDue.slot !in notifiedSlots &&
             store.lastScheduledTriggerMillis() == latestDue.trigger.toEpochMilli() &&
@@ -369,7 +425,7 @@ class DailyReminderCoordinator(
         trigger
     }
 
-    suspend fun handleTrigger(): ReminderDecision? = mutex.withLock {
+    suspend fun handleTrigger(scheduledTrigger: Instant? = null): ReminderDecision? = mutex.withLock {
         val settings = loadSettings()
         if (!canNotify() || settings.reminderTimes.isEmpty()) {
             cancelAndClear()
@@ -384,6 +440,7 @@ class DailyReminderCoordinator(
             zone = currentZone,
             reminderTimes = settings.reminderTimes,
             notifiedSlots = notifiedSlots,
+            scheduledTrigger = scheduledTrigger,
         )
         if (preSkip != null) {
             preSkip.nextTrigger?.let(::scheduleAndRecord) ?: cancelAndClear()
@@ -408,6 +465,7 @@ class DailyReminderCoordinator(
                 reminderTimes = settings.reminderTimes,
                 trainingDays = settings.trainingDays,
                 language = settings.language,
+                scheduledTrigger = scheduledTrigger,
             )
             when (decision) {
                 is ReminderDecision.Deliver -> {

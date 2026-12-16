@@ -21,6 +21,8 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 
 internal const val ACTION_DAILY_REMINDER = "com.ablanco.workoutjournal.action.DAILY_REMINDER"
+internal const val EXTRA_SCHEDULED_TRIGGER_MILLIS =
+    "com.ablanco.workoutjournal.extra.SCHEDULED_TRIGGER_MILLIS"
 internal const val REMINDER_CHANNEL_ID = "daily_workout_reminders"
 internal const val REMINDER_NOTIFICATION_ID = 1001
 
@@ -30,6 +32,7 @@ private const val PREFS_NAME = "daily_reminders"
 private const val KEY_LAST_NOTIFIED_DATE = "last_notified_date"
 private const val KEY_NOTIFIED_SLOTS = "notified_slots"
 private const val KEY_LAST_SCHEDULED_TRIGGER_MILLIS = "last_scheduled_trigger_millis"
+private const val KEY_LAST_SCHEDULED_EXACT = "last_scheduled_exact"
 private const val KEY_PERMISSION_REQUESTED = "permission_requested"
 private const val PINE_ARGB = 0xFF163E34.toInt()
 private const val LOG_TAG = "DailyReminder"
@@ -76,6 +79,17 @@ internal class SharedPrefsReminderStore(context: Context) : ReminderStateStore {
         }
     }
 
+    override fun lastScheduledWasExact(): Boolean =
+        prefs.getBoolean(KEY_LAST_SCHEDULED_EXACT, false)
+
+    // Runs on Dispatchers.IO inside BroadcastReceiver.goAsync(); flush before pendingResult.finish().
+    @SuppressLint("ApplySharedPref")
+    override fun recordScheduledWasExact(exact: Boolean) {
+        prefs.edit(commit = true) {
+            putBoolean(KEY_LAST_SCHEDULED_EXACT, exact)
+        }
+    }
+
     fun wasPermissionRequested(): Boolean = prefs.getBoolean(KEY_PERMISSION_REQUESTED, false)
 
     fun markPermissionRequested() {
@@ -89,9 +103,14 @@ internal class AlarmManagerReminderScheduler(context: Context) : ReminderAlarmSc
     private val appContext = context.applicationContext
     private val alarmManager = appContext.getSystemService(AlarmManager::class.java)
 
-    private fun pendingIntent(flags: Int): PendingIntent? {
+    private fun pendingIntent(flags: Int, triggerAt: Instant? = null): PendingIntent? {
         val intent = Intent(appContext, DailyReminderReceiver::class.java)
             .setAction(ACTION_DAILY_REMINDER)
+            .apply {
+                if (triggerAt != null) {
+                    putExtra(EXTRA_SCHEDULED_TRIGGER_MILLIS, triggerAt.toEpochMilli())
+                }
+            }
         return PendingIntent.getBroadcast(
             appContext,
             REMINDER_ALARM_REQUEST_CODE,
@@ -100,19 +119,49 @@ internal class AlarmManagerReminderScheduler(context: Context) : ReminderAlarmSc
         )
     }
 
+    override fun canScheduleExactAlarms(): Boolean = alarmManager.canScheduleExactAlarms()
+
+    override fun hasScheduledAlarm(): Boolean =
+        pendingIntent(PendingIntent.FLAG_NO_CREATE) != null
+
+    // Guarded by canScheduleExactAlarms() with USE_EXACT_ALARM declared and SecurityException fallback.
+    @SuppressLint("MissingPermission")
     override fun schedule(triggerAt: Instant) {
-        val operation = checkNotNull(pendingIntent(PendingIntent.FLAG_UPDATE_CURRENT))
-        alarmManager.setAndAllowWhileIdle(
-            AlarmManager.RTC_WAKEUP,
-            triggerAt.toEpochMilli(),
-            operation,
-        )
+        val operation = checkNotNull(pendingIntent(PendingIntent.FLAG_UPDATE_CURRENT, triggerAt))
+        val triggerMillis = triggerAt.toEpochMilli()
+        val exact = if (alarmManager.canScheduleExactAlarms()) {
+            try {
+                alarmManager.setExactAndAllowWhileIdle(
+                    AlarmManager.RTC_WAKEUP,
+                    triggerMillis,
+                    operation,
+                )
+                true
+            } catch (denied: SecurityException) {
+                Log.w(LOG_TAG, "Exact alarm denied at schedule time; falling back to inexact", denied)
+                alarmManager.setAndAllowWhileIdle(
+                    AlarmManager.RTC_WAKEUP,
+                    triggerMillis,
+                    operation,
+                )
+                false
+            }
+        } else {
+            alarmManager.setAndAllowWhileIdle(
+                AlarmManager.RTC_WAKEUP,
+                triggerMillis,
+                operation,
+            )
+            false
+        }
+        Log.i(LOG_TAG, "Scheduled ${if (exact) "exact" else "inexact"} reminder alarm for $triggerAt")
     }
 
     override fun cancel() {
         val operation = pendingIntent(PendingIntent.FLAG_NO_CREATE) ?: return
         alarmManager.cancel(operation)
         operation.cancel()
+        Log.i(LOG_TAG, "Cancelled daily reminder alarm")
     }
 }
 
@@ -142,6 +191,7 @@ internal class AndroidReminderNotifier(context: Context) : ReminderNotifier {
             .setSmallIcon(R.drawable.ic_notification)
             .setColor(PINE_ARGB)
             .setCategory(Notification.CATEGORY_REMINDER)
+            .setVisibility(Notification.VISIBILITY_PUBLIC)
             .setContentTitle(content.title)
             .setContentText(content.summary)
             .setStyle(Notification.BigTextStyle().bigText(content.expandedText))
@@ -179,7 +229,10 @@ internal object DailyReminders {
         val granted = appContext.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) ==
             PackageManager.PERMISSION_GRANTED
         if (!granted) return false
-        return appContext.getSystemService(NotificationManager::class.java).areNotificationsEnabled()
+        val manager = appContext.getSystemService(NotificationManager::class.java)
+        if (!manager.areNotificationsEnabled()) return false
+        val channel = manager.getNotificationChannel(REMINDER_CHANNEL_ID)
+        return channel == null || channel.importance != NotificationManager.IMPORTANCE_NONE
     }
 
     fun hasRequestedPermission(context: Context): Boolean =
@@ -225,12 +278,18 @@ class DailyReminderReceiver : BroadcastReceiver() {
         val action = intent.action ?: return
         val isTrigger = action == ACTION_DAILY_REMINDER
         val forceReschedule = action == Intent.ACTION_BOOT_COMPLETED ||
-            action == Intent.ACTION_MY_PACKAGE_REPLACED
+            action == Intent.ACTION_MY_PACKAGE_REPLACED ||
+            action == AlarmManager.ACTION_SCHEDULE_EXACT_ALARM_PERMISSION_STATE_CHANGED
         val isReschedule = forceReschedule ||
             action == Intent.ACTION_TIMEZONE_CHANGED ||
             action == Intent.ACTION_TIME_CHANGED
         if (!isTrigger && !isReschedule) return
 
+        val scheduledTrigger = if (isTrigger && intent.hasExtra(EXTRA_SCHEDULED_TRIGGER_MILLIS)) {
+            Instant.ofEpochMilli(intent.getLongExtra(EXTRA_SCHEDULED_TRIGGER_MILLIS, 0L))
+        } else {
+            null
+        }
         val overrideZone = if (action == Intent.ACTION_TIMEZONE_CHANGED) {
             intent.getStringExtra(Intent.EXTRA_TIMEZONE)?.let(::parseZoneIdOrNull)
         } else {
@@ -245,9 +304,14 @@ class DailyReminderReceiver : BroadcastReceiver() {
                     zone = { overrideZone ?: ZoneId.systemDefault() },
                 )
                 if (isTrigger) {
-                    coordinator.handleTrigger()
+                    val decision = coordinator.handleTrigger(scheduledTrigger = scheduledTrigger)
+                    Log.i(
+                        LOG_TAG,
+                        "Handled reminder trigger (scheduled=$scheduledTrigger): $decision",
+                    )
                 } else {
-                    coordinator.sync(forceReschedule = forceReschedule)
+                    val next = coordinator.sync(forceReschedule = forceReschedule)
+                    Log.i(LOG_TAG, "Synced reminder after $action: next=$next")
                 }
             } catch (cancelled: CancellationException) {
                 throw cancelled

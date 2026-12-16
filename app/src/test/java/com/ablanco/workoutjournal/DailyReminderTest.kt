@@ -1103,6 +1103,127 @@ class DailyReminderTest {
         assertEquals(listOf(upperBody, lowerBodyCore), remaining.map { it.routine })
     }
 
+    @Test
+    fun delayedSameDayAlarmBeyondTwoHoursStillDeliversWhenScheduledTriggerIsKnown() = runBlocking {
+        val times = setOf(ReminderTime(8, 0), ReminderTime(20, 0))
+        val eightAm = instant(weekOneWednesday, 8, 0, 0, madrid)
+        val eightPm = instant(weekOneWednesday, 20, 0, 0, madrid)
+        var currentNow = instant(weekOneWednesday, 11, 30, 0, madrid)
+        val store = FakeReminderStateStore()
+        val scheduler = FakeReminderAlarmScheduler(exactAllowed = true)
+        val notifier = FakeReminderNotifier()
+        val coordinator = DailyReminderCoordinator(
+            loadSessions = { emptyList() },
+            store = store,
+            scheduler = scheduler,
+            notifier = notifier,
+            canNotify = { true },
+            loadSettings = { AppSettings(reminderTimes = times) },
+            now = { currentNow },
+            zone = { madrid },
+        )
+
+        // 08:00 alarm delayed 3.5 hours until 11:30 must still deliver when its scheduledTrigger is passed.
+        val delivered = coordinator.handleTrigger(scheduledTrigger = eightAm) as ReminderDecision.Deliver
+        assertEquals(ReminderSlot(weekOneWednesday, 8, 0), delivered.slot)
+        assertEquals(eightPm, delivered.nextTrigger)
+        assertEquals(1, notifier.shown.size)
+        assertEquals(setOf(ReminderSlot(weekOneWednesday, 8, 0)), store.notifiedSlots())
+        assertTrue(store.lastScheduledWasExact())
+
+        // A duplicate retry of the same delayed 08:00 trigger is deduplicated cleanly.
+        currentNow = instant(weekOneWednesday, 11, 31, 0, madrid)
+        val retry = coordinator.handleTrigger(scheduledTrigger = eightAm) as ReminderDecision.Skip
+        assertEquals(SkipReason.AlreadyNotified, retry.reason)
+        assertEquals(eightPm, retry.nextTrigger)
+        assertEquals(1, notifier.shown.size)
+    }
+
+    @Test
+    fun earlyScheduledLaterAlarmAndStalePreviousDayAlarmRespectGuards() {
+        val times = setOf(ReminderTime(8, 0), ReminderTime(20, 0))
+        val todayEight = instant(weekOneWednesday, 8, 0, 0, madrid)
+        val todayTwenty = instant(weekOneWednesday, 20, 0, 0, madrid)
+        val yesterdayEight = instant(weekOneTuesday, 8, 0, 0, madrid)
+
+        // 20:00 alarm waking 2 minutes early at 19:58 must NOT misfire unnotified 08:00.
+        val earlyEvening = evaluateReminder(
+            sessions = emptyList(),
+            now = instant(weekOneWednesday, 19, 58, 0, madrid),
+            zone = madrid,
+            reminderTimes = times,
+            scheduledTrigger = todayTwenty,
+        )
+        assertEquals(
+            ReminderDecision.Skip(SkipReason.BeforeScheduledTime, nextTrigger = todayTwenty),
+            earlyEvening,
+        )
+
+        // Stale alarm from yesterday 08:00 arriving next morning at 07:30 must NOT fire early; re-arm today 08:00.
+        val staleYesterday = evaluateReminder(
+            sessions = emptyList(),
+            now = instant(weekOneWednesday, 7, 30, 0, madrid),
+            zone = madrid,
+            reminderTimes = times,
+            scheduledTrigger = yesterdayEight,
+        )
+        assertEquals(
+            ReminderDecision.Skip(SkipReason.BeforeScheduledTime, nextTrigger = todayEight),
+            staleYesterday,
+        )
+
+        // Overnight alarm from Sunday 23:00 arriving Monday 00:30 (within 2h window) still delivers for Week 2.
+        val sundayLate = instant(weekOneSunday, 23, 0, 0, madrid)
+        val overnight = evaluateReminder(
+            sessions = emptyList(),
+            now = instant(weekTwoMonday, 0, 30, 0, madrid),
+            zone = madrid,
+            reminderTimes = setOf(ReminderTime(23, 0)),
+            scheduledTrigger = sundayLate,
+        ) as ReminderDecision.Deliver
+        assertEquals(ReminderSlot(weekOneSunday, 23, 0), overnight.slot)
+        assertEquals(instant(weekTwoMonday, 23, 0, 0, madrid), overnight.nextTrigger)
+    }
+
+    @Test
+    fun syncReschedulesWhenOsClearedAlarmOrExactAlarmsBecomeAvailable() = runBlocking {
+        val todayEight = instant(weekOneWednesday, 8, 0, 0, madrid)
+        val tomorrowEight = instant(weekOneWednesday.plusDays(1), 8, 0, 0, madrid)
+        var currentNow = instant(weekOneWednesday, 7, 30, 0, madrid)
+        val store = FakeReminderStateStore()
+        val scheduler = FakeReminderAlarmScheduler(exactAllowed = false)
+        val coordinator = DailyReminderCoordinator(
+            loadSessions = { emptyList() },
+            store = store,
+            scheduler = scheduler,
+            notifier = FakeReminderNotifier(),
+            canNotify = { true },
+            now = { currentNow },
+            zone = { madrid },
+        )
+
+        // Initial inexact schedule for today 08:00.
+        assertEquals(todayEight, coordinator.sync())
+        assertEquals(1, scheduler.scheduledTriggers.size)
+        assertEquals(false, store.lastScheduledWasExact())
+
+        // If the OS wiped the PendingIntent/alarm (e.g. force-stop/reboot), sync at 08:15 must reschedule.
+        currentNow = instant(weekOneWednesday, 8, 15, 0, madrid)
+        scheduler.alarmPresent = false
+        assertEquals(tomorrowEight, coordinator.sync())
+        assertEquals(2, scheduler.scheduledTriggers.size)
+        assertEquals(tomorrowEight, scheduler.scheduledTriggers.last())
+
+        // Re-arm today 08:00 as inexact, then grant exact alarms -> sync at 08:15 upgrades instead of clinging.
+        store.recordScheduledTriggerMillis(todayEight.toEpochMilli())
+        store.recordScheduledWasExact(false)
+        scheduler.alarmPresent = true
+        scheduler.exactAllowed = true
+        assertEquals(tomorrowEight, coordinator.sync())
+        assertEquals(3, scheduler.scheduledTriggers.size)
+        assertEquals(true, store.lastScheduledWasExact())
+    }
+
     private fun instant(date: LocalDate, hour: Int, minute: Int, second: Int, zone: ZoneId): Instant =
         ZonedDateTime.of(date, LocalTime.of(hour, minute, second), zone).toInstant()
 
@@ -1139,6 +1260,7 @@ class DailyReminderTest {
     private class FakeReminderStateStore(
         initialSlots: Set<ReminderSlot> = emptySet(),
         private var lastScheduledMillis: Long? = null,
+        private var lastExact: Boolean = false,
     ) : ReminderStateStore {
         private var slots: Set<ReminderSlot> = initialSlots
 
@@ -1151,20 +1273,34 @@ class DailyReminderTest {
         override fun recordScheduledTriggerMillis(triggerMillis: Long?) {
             lastScheduledMillis = triggerMillis
         }
+
+        override fun lastScheduledWasExact(): Boolean = lastExact
+        override fun recordScheduledWasExact(exact: Boolean) {
+            lastExact = exact
+        }
     }
 
-    private class FakeReminderAlarmScheduler : ReminderAlarmScheduler {
+    private class FakeReminderAlarmScheduler(
+        var alarmPresent: Boolean = true,
+        var exactAllowed: Boolean = false,
+    ) : ReminderAlarmScheduler {
         val scheduledTriggers = mutableListOf<Instant>()
         var cancelCalls: Int = 0
             private set
 
         override fun schedule(triggerAt: Instant) {
             scheduledTriggers += triggerAt
+            alarmPresent = true
         }
 
         override fun cancel() {
             cancelCalls += 1
+            alarmPresent = false
         }
+
+        override fun hasScheduledAlarm(): Boolean = alarmPresent
+
+        override fun canScheduleExactAlarms(): Boolean = exactAllowed
     }
 
     private class FakeReminderNotifier(
